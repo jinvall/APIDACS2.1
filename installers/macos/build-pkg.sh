@@ -26,8 +26,8 @@ if [ -d "$ROOT_DIR/dist" ] && [ -f "$ROOT_DIR/dist/index.html" ]; then
   rm -rf "$STAGE_DIR/usr/local/lib/apidacs/web"
   cp -R "$ROOT_DIR/dist" "$STAGE_DIR/usr/local/lib/apidacs/web"
 fi
-if [ -f "$ROOT_DIR/requirements.txt" ]; then
-  cp "$ROOT_DIR/requirements.txt" "$STAGE_DIR/usr/local/lib/apidacs/requirements.txt"
+if [ -f "$ROOT_DIR/installers/requirements.txt" ]; then
+  cp "$ROOT_DIR/installers/requirements.txt" "$STAGE_DIR/usr/local/lib/apidacs/requirements.txt"
   chmod 644 "$STAGE_DIR/usr/local/lib/apidacs/requirements.txt"
 fi
 

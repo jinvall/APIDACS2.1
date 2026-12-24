@@ -182,7 +182,7 @@ export async function runCli(argv: string[]): Promise<number> {
     if (!fs.existsSync(serveRoot)) {
       fs.mkdirSync(serveRoot, { recursive: true });
     }
-    return await startStandaloneServe(serveRoot, port, { openBrowser: shouldOpen });
+    return await startStandaloneServe(serveRoot, port, { openBrowser: shouldOpen, appMode: isDesktop });
   }
 
   const registry = new IntegrityRegistry(projectRoot);
@@ -566,31 +566,114 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function checkApidacsHealth(port: number): Promise<boolean> {
+function checkApidacsHealth(port: number): Promise<'gui' | 'legacy' | 'none'> {
   return new Promise((resolve) => {
     const req = http.get(`http://127.0.0.1:${port}/api/health`, { timeout: 750 }, (res) => {
-      res.resume();
-      resolve(res.statusCode === 200);
+      if (res.statusCode !== 200) {
+        res.resume();
+        resolve('none');
+        return;
+      }
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => {
+        if (body.length < 4096) body += chunk;
+      });
+      res.on('end', () => {
+        try {
+          const parsed = JSON.parse(body) as { ok?: boolean; gui?: boolean };
+          if (parsed && parsed.ok && parsed.gui === true) {
+            resolve('gui');
+            return;
+          }
+          if (parsed && parsed.ok) {
+            resolve('legacy');
+            return;
+          }
+        } catch {
+          // Not an APIDACS JSON health endpoint
+        }
+        resolve('none');
+      });
     });
-    req.on('error', () => resolve(false));
+    req.on('error', () => resolve('none'));
     req.on('timeout', () => {
       req.destroy();
-      resolve(false);
+      resolve('none');
     });
   });
 }
 
-function openUrlInBrowser(url: string): void {
+function isPortAvailable(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const tester = http.createServer();
+    tester.once('error', () => resolve(false));
+    tester.once('listening', () => {
+      tester.close(() => resolve(true));
+    });
+    tester.listen(port, '127.0.0.1');
+  });
+}
+
+function openUrlInBrowser(url: string, appMode = false): void {
   try {
     if (process.platform === 'win32') {
+      if (appMode) {
+        const winCandidates = [
+          'msedge',
+          'chrome',
+          path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+          path.join(process.env['ProgramFiles'] || 'C:\\Program Files', 'Google', 'Chrome', 'Application', 'chrome.exe'),
+          path.join(process.env['LOCALAPPDATA'] || '', 'Google', 'Chrome', 'Application', 'chrome.exe'),
+        ];
+        for (const bin of winCandidates) {
+          if (bin.includes('\\') && !fs.existsSync(bin)) continue;
+          try {
+            const child = spawn(bin, [`--app=${url}`], {
+              detached: true,
+              stdio: 'ignore',
+              windowsHide: false,
+            });
+            child.on('error', () => {});
+            child.unref();
+            return;
+          } catch {
+            // Try next candidate
+          }
+        }
+      }
       spawn('cmd.exe', ['/c', 'start', '', url], {
         detached: true,
         stdio: 'ignore',
         windowsHide: true,
       }).unref();
     } else if (process.platform === 'darwin') {
+      if (appMode) {
+        const macApps = [
+          '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+          '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+          '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+        ];
+        for (const bin of macApps) {
+          if (fs.existsSync(bin)) {
+            spawn(bin, [`--app=${url}`], { detached: true, stdio: 'ignore' }).unref();
+            return;
+          }
+        }
+      }
       spawn('open', [url], { detached: true, stdio: 'ignore' }).unref();
     } else {
+      if (appMode) {
+        const linuxBins = ['google-chrome', 'chromium', 'chromium-browser', 'brave-browser', 'microsoft-edge'];
+        const pathDirs = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+        for (const name of linuxBins) {
+          const found = pathDirs.find((d) => fs.existsSync(path.join(d, name)));
+          if (found) {
+            spawn(path.join(found, name), [`--app=${url}`], { detached: true, stdio: 'ignore' }).unref();
+            return;
+          }
+        }
+      }
       spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
     }
   } catch {
@@ -628,20 +711,49 @@ function locateBundledGuiAssets(): { serverBundle: string; staticDir: string } |
 async function startStandaloneServe(
   projectRoot: string,
   port: number,
-  options: { openBrowser?: boolean } = {},
+  options: { openBrowser?: boolean; appMode?: boolean } = {},
 ): Promise<number> {
-  const url = `http://127.0.0.1:${port}`;
   const openBrowser = Boolean(options.openBrowser);
+  const appMode = Boolean(options.appMode);
+  const guiAssets = locateBundledGuiAssets();
 
-  // If APIDACS is already running on this port, open the GUI right away instead of colliding
-  if (await checkApidacsHealth(port)) {
-    console.log(`APIDACS is already running at ${url}`);
-    if (openBrowser) openUrlInBrowser(url);
+  if (appMode && !guiAssets) {
+    console.error(
+      'Error: Full APIDACS GUI bundle (server.cjs and web/) is missing from this installation. Reinstall using the latest full installer package.',
+    );
+    return 1;
+  }
+
+  let targetPort = port;
+  const initialState = await checkApidacsHealth(targetPort);
+  if (initialState === 'gui') {
+    const url = `http://127.0.0.1:${targetPort}`;
+    console.log(`APIDACS GUI is already running at ${url}`);
+    if (openBrowser) openUrlInBrowser(url, appMode);
     return 0;
   }
 
+  // Avoid colliding with an older legacy status console or another process on the default port
+  if (guiAssets && (initialState === 'legacy' || !(await isPortAvailable(targetPort)))) {
+    for (let candidate = port + 1; candidate <= port + 20; candidate++) {
+      const state = await checkApidacsHealth(candidate);
+      if (state === 'gui') {
+        const url = `http://127.0.0.1:${candidate}`;
+        console.log(`APIDACS GUI is already running at ${url}`);
+        if (openBrowser) openUrlInBrowser(url, appMode);
+        return 0;
+      }
+      if (state === 'none' && (await isPortAvailable(candidate))) {
+        console.log(`Port ${port} is occupied by a legacy console or another app; launching full GUI on port ${candidate}.`);
+        targetPort = candidate;
+        break;
+      }
+    }
+  }
+
+  const url = `http://127.0.0.1:${targetPort}`;
+
   // Prefer the full bundled React GUI + Express server when installed/built
-  const guiAssets = locateBundledGuiAssets();
   if (guiAssets) {
     const child = spawn(process.execPath, ['--no-warnings', guiAssets.serverBundle], {
       cwd: projectRoot,
@@ -649,7 +761,7 @@ async function startStandaloneServe(
         ...process.env,
         NODE_ENV: 'production',
         HOST: '127.0.0.1',
-        PORT: String(port),
+        PORT: String(targetPort),
         APIDACS_STATIC_DIR: guiAssets.staticDir,
       },
       stdio: 'inherit',
@@ -660,15 +772,15 @@ async function startStandaloneServe(
       let opened = false;
       for (let i = 0; i < 40; i++) {
         if (child.exitCode !== null) break;
-        if (await checkApidacsHealth(port)) {
-          openUrlInBrowser(url);
+        if ((await checkApidacsHealth(targetPort)) === 'gui') {
+          openUrlInBrowser(url, appMode);
           opened = true;
           break;
         }
         await new Promise((r) => setTimeout(r, 200));
       }
       if (!opened && child.exitCode === null) {
-        openUrlInBrowser(url);
+        openUrlInBrowser(url, appMode);
       }
     }
 

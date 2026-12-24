@@ -64,7 +64,6 @@ const rootPrefix = 'apidacs-installer-1.0.0/';
 const includePaths = [
   'dist-cli/apidacs.cjs',
   'dist-cli/server.cjs',
-  'requirements.txt',
   'bin/apidacs',
   'bin/apidacs.cmd',
   'bin/apidacs.ps1',
@@ -116,6 +115,10 @@ function addDirToZip(dirPath, zipPrefix) {
   }
 }
 addDirToZip(webDistDir, `${rootPrefix}web`);
+const reqFile = path.join(rootDir, 'installers', 'requirements.txt');
+if (fs.existsSync(reqFile)) {
+  zip.file(`${rootPrefix}requirements.txt`, fs.readFileSync(reqFile));
+}
 
 zip.file(
   `${rootPrefix}INSTALL.md`,

@@ -175,6 +175,11 @@ function collectDirEntries(dirPath, zipPrefix) {
 
 const webEntries = collectDirEntries(webDistDir, 'web');
 
+const reqFilePath = path.join(rootDir, 'installers', 'requirements.txt');
+const reqEntry = fs.existsSync(reqFilePath)
+  ? [{ path: 'requirements.txt', content: fs.readFileSync(reqFilePath) }]
+  : [];
+
 async function buildZipArchive(outFile, rootPrefix, relFiles, extraEntries = []) {
   const zip = new JSZip();
   for (const rel of relFiles) {
@@ -190,7 +195,7 @@ async function buildZipArchive(outFile, rootPrefix, relFiles, extraEntries = [])
       ...(isExec ? { unixPermissions: '755' } : {}),
     });
   }
-  for (const extra of [...extraEntries, ...webEntries]) {
+  for (const extra of [...extraEntries, ...reqEntry, ...webEntries]) {
     zip.file(`${rootPrefix}${extra.path}`, extra.content, {
       date: DETERMINISTIC_ZIP_DATE,
       ...(extra.exec ? { unixPermissions: '755' } : {}),
@@ -217,7 +222,6 @@ if (fs.existsSync(installerDir)) {
 const linuxFiles = [
   'dist-cli/apidacs.cjs',
   'dist-cli/server.cjs',
-  'requirements.txt',
   'bin/apidacs',
   'bin/integrity',
   'installers/linux/install-linux.sh',
@@ -249,6 +253,9 @@ if (hasTar) {
     if (fs.existsSync(path.join(webDistDir, 'index.html'))) {
       fs.cpSync(webDistDir, path.join(pkgRoot, 'web'), { recursive: true });
     }
+    if (fs.existsSync(reqFilePath)) {
+      fs.copyFileSync(reqFilePath, path.join(pkgRoot, 'requirements.txt'));
+    }
     fs.writeFileSync(path.join(pkgRoot, 'RELEASE.md'), releaseReadme, 'utf8');
     const tarOut = path.join(releaseDir, `apidacs-v${version}-linux-x64.tar.gz`);
     const tarTmp = `${tarOut}.tmp`;
@@ -266,7 +273,6 @@ if (hasTar) {
 const winFiles = [
   'dist-cli/apidacs.cjs',
   'dist-cli/server.cjs',
-  'requirements.txt',
   'bin/apidacs.cmd',
   'bin/apidacs.ps1',
   'bin/integrity.cmd',
@@ -292,7 +298,6 @@ await buildZipArchive(
 const macFiles = [
   'dist-cli/apidacs.cjs',
   'dist-cli/server.cjs',
-  'requirements.txt',
   'bin/apidacs',
   'bin/integrity',
   'installers/macos/install-macos.command',
