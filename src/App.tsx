@@ -614,7 +614,13 @@ export default function App() {
                 />
               )}
               {section === 'chat' && (
-                <ChatView activeWorkspace={overview.activeWorkspace} />
+                <ChatView
+                  activeWorkspace={overview.activeWorkspace}
+                  level3Token={level3Token}
+                  level3Unlocked={level3Unlocked}
+                  onRequestLevel3Unlock={openSecurityGate}
+                  onWorkspaceChanged={loadData}
+                />
               )}
               {section === 'billing' && (
                 <BillingView

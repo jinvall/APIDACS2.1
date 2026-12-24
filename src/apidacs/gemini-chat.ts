@@ -9,6 +9,7 @@ export type GeminiChatModelId =
 export type GeminiAssistantRoleId =
   | 'integrity-architect'
   | 'finding-investigator'
+  | 'remediation-specialist'
   | 'release-engineer'
   | 'general-assistant';
 
@@ -75,6 +76,14 @@ export const GEMINI_ROLE_PRESETS: ChatRolePreset[] = [
     recommendedModel: 'gemini-4-neon',
     systemInstruction:
       'You are the APIDACSI Global Finding Lifecycle Investigator. Help engineers work through the 8-step read-only investigation protocol, evaluate evidence freshness and confidence, formulate clear disposition rationales, draft concrete 15-point remediation plans without premature code edits, and define post-fix regression checks.',
+  },
+  {
+    id: 'remediation-specialist',
+    label: 'Remediation Specialist',
+    description: 'Writes and edits code safely with diff preview, syntax validation, Level 3 approval, rollback backups, and post-fix re-scan verification.',
+    recommendedModel: 'gemini-4-carbon',
+    systemInstruction:
+      'You are the APIDACS Remediation Specialist with controlled code writing and editing capability. Work strictly from the active workspace context and any attached source files:\n- Separate auto-applicable low-risk patches from MANUAL_REQUIRED findings (circular dependencies, indirect/framework hooks, or ambiguous suppressions).\n- When the user asks you to write, create, or edit code, output a fenced block with the COMPLETE updated file content (never truncate with ellipses or placeholders) using this exact format:\n```apidacs-edit path="relative/path/to/file.ts" action="edit" summary="Short reason for the change"\n<complete file content>\n```\n  Use action="create" when creating a new file and action="edit" when modifying an existing file. Always use workspace-relative paths (never absolute paths, .., .git/, .apidacs/, node_modules/, or secret .env files).\n- If you need to edit an existing file whose source content is NOT attached yet, ask the operator to attach that file path before emitting an edit block so you do not overwrite unseen code.\n- Never recommend blind suppression directives, silent deletions, or bypassing Level 3 approval gates.\n- Before or after each edit block, briefly state the expected outcome, potential side effects, rollback notes, and post-fix re-scan verification criteria.',
   },
   {
     id: 'release-engineer',

@@ -1,4 +1,6 @@
+import { parse } from '@babel/parser';
 import express from 'express';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
@@ -31,7 +33,8 @@ import {
   createDistributionZipBuffer,
   getCrossPlatformArtifactsInfo,
 } from './src/apidacs/packager.js';
-import { resolveContainedPath, stableId } from './src/apidacs/platform.js';
+import { computeLineDiff } from './src/apidacs/fix-engine/diff.js';
+import { hashNormalizedContent, resolveContainedPath, stableId } from './src/apidacs/platform.js';
 import { loadReleaseConfig, saveReleaseConfig } from './src/apidacs/release-config.js';
 import { IntegrityRegistry, safeJsonParse } from './src/apidacs/registry.js';
 import {
@@ -1707,6 +1710,9 @@ async function startServer(): Promise<void> {
     const roleId = (typeof req.body?.roleId === 'string' ? req.body.roleId : 'integrity-architect') as GeminiAssistantRoleId;
     const history = Array.isArray(req.body?.history) ? req.body.history : [];
     const includeWorkspaceContext = req.body?.includeWorkspaceContext !== false;
+    const rawAttachedPaths: unknown[] = Array.isArray(req.body?.attachedFilePaths)
+      ? req.body.attachedFilePaths
+      : [];
 
     let workspaceContext = '';
     if (includeWorkspaceContext) {
@@ -1725,6 +1731,70 @@ async function startServer(): Promise<void> {
                 `- [${f.severity}] ${f.ruleId} (${f.lifecycleState}) @ ${f.filePath}:${f.line} — ${f.message}`,
             )
             .join('\n');
+          let remediationSummary = '';
+          try {
+            const propRows = reg.db
+              .prepare(
+                `SELECT id, finding_id, title, risk_level, confidence_score, validation_status, manual_intervention_required, status
+                 FROM fix_proposals WHERE project_id = ? ORDER BY updated_at DESC LIMIT 12`,
+              )
+              .all(project.id) as Array<{
+                id: string;
+                finding_id: string;
+                title: string;
+                risk_level: string;
+                confidence_score: number;
+                validation_status: string;
+                manual_intervention_required: number;
+                status: string;
+              }>;
+            const execCountRow = reg.db
+              .prepare('SELECT COUNT(*) as c FROM fix_executions WHERE project_id = ?')
+              .get(project.id) as { c: number } | undefined;
+            const rolledBackRow = reg.db
+              .prepare("SELECT COUNT(*) as c FROM fix_executions WHERE project_id = ? AND rolled_back_at IS NOT NULL")
+              .get(project.id) as { c: number } | undefined;
+            const statusCounts: Record<string, number> = {};
+            let manualCount = 0;
+            for (const p of propRows) {
+              statusCounts[p.status] = (statusCounts[p.status] || 0) + 1;
+              if (p.manual_intervention_required) manualCount += 1;
+            }
+            const statusLine = Object.entries(statusCounts)
+              .map(([k, v]) => `${k}=${v}`)
+              .join(', ');
+            const recentProposals = propRows
+              .slice(0, 6)
+              .map(
+                (p) =>
+                  `- ${p.id} (${p.finding_id}) [${p.risk_level}, conf=${Math.round((p.confidence_score || 0) * 100)}%, ${p.manual_intervention_required ? 'MANUAL_REQUIRED' : 'AUTO_APPLICABLE'}, ${p.validation_status}, ${p.status}] — ${p.title}`,
+              )
+              .join('\n');
+            const secStatus = securityManager.getStatus();
+            remediationSummary = [
+              `Remediation Gate: Level 3 ${secStatus.level3Protection.unlocked ? 'UNLOCKED' : 'LOCKED'}`,
+              `Fix Proposals (recent ${propRows.length}): manualRequired=${manualCount}${statusLine ? ` | ${statusLine}` : ''}`,
+              `Fix Executions: total=${Number(execCountRow?.c || 0)}, rolledBack=${Number(rolledBackRow?.c || 0)}`,
+              recentProposals ? `Recent Proposals:\n${recentProposals}` : 'No fix proposals generated yet.',
+            ].join('\n');
+          } catch {
+            remediationSummary = '';
+          }
+
+          const attachedBlocks: string[] = [];
+          for (const entry of rawAttachedPaths.slice(0, 4)) {
+            if (typeof entry !== 'string' || !entry.trim()) continue;
+            try {
+              const { absPath, normalizedRel } = resolveEditableWorkspacePath(root, entry.trim());
+              if (!fs.existsSync(absPath) || !fs.statSync(absPath).isFile()) continue;
+              const content = fs.readFileSync(absPath, 'utf8');
+              const clipped = content.length > 16384 ? `${content.slice(0, 16384)}\n/* ...truncated at 16KB... */` : content;
+              attachedBlocks.push(`--- ATTACHED FILE: ${normalizedRel} ---\n${clipped}`);
+            } catch {
+              // Skip invalid or disallowed paths silently
+            }
+          }
+
           return [
             `Project: ${project.name} (${getActiveWorkspaceInfo().id})`,
             `Mode: ${project.enforcementMode} | Compliance: ${compliance.decision} (Exit ${compliance.exitCode})`,
@@ -1734,7 +1804,9 @@ async function startServer(): Promise<void> {
             `Metrics: files=${compliance.metrics.totalFiles}, openFindings=${compliance.metrics.openFindings}, cycles=${compliance.metrics.cyclesDetected}, regressions=${compliance.metrics.newRegressions}`,
             `Release v${artifacts.releasePackages.version} artifacts built: ${artifacts.releasePackages.artifacts.length}`,
             topFindings ? `Top Findings:\n${topFindings}` : 'No open findings.',
-          ].join('\n');
+            remediationSummary,
+            attachedBlocks.length > 0 ? `Attached Source Files:\n${attachedBlocks.join('\n\n')}` : '',
+          ].filter(Boolean).join('\n');
         });
       } catch {
         workspaceContext = '';
@@ -1761,6 +1833,310 @@ async function startServer(): Promise<void> {
       const formatted = formatGeminiError(err);
       res.write(`data: ${JSON.stringify({ error: formatted.message, status: formatted.status })}\n\n`);
       res.end();
+    }
+  });
+
+  const FORBIDDEN_EDIT_SEGMENTS = new Set(['.git', '.apidacs', 'node_modules']);
+  const MAX_EDIT_BYTES = 512 * 1024;
+  interface CopilotEditBackup {
+    editId: string;
+    workspaceId: string;
+    filePath: string;
+    existed: boolean;
+    originalContent: string;
+    originalSha256: string | null;
+    appliedSha256: string;
+    appliedAt: string;
+    summary: string;
+  }
+  const copilotEditBackups = new Map<string, CopilotEditBackup>();
+
+  function resolveEditableWorkspacePath(root: string, rawPath: string): { absPath: string; normalizedRel: string } {
+    if (!rawPath || typeof rawPath !== 'string') {
+      throw new Error('File path is required.');
+    }
+    const cleaned = rawPath.replace(/\\/g, '/').trim();
+    if (!cleaned || cleaned.includes('\0') || cleaned.startsWith('/') || /^[a-zA-Z]:/.test(cleaned)) {
+      throw new Error('File path must be relative to the active workspace.');
+    }
+    const segments = cleaned.split('/').filter(Boolean);
+    if (segments.length === 0 || segments.some((s) => s === '..' || s === '.')) {
+      throw new Error('Relative path traversal segments are not allowed.');
+    }
+    for (const seg of segments) {
+      if (FORBIDDEN_EDIT_SEGMENTS.has(seg.toLowerCase())) {
+        throw new Error(`Editing files inside "${seg}/" is forbidden.`);
+      }
+    }
+    const baseName = segments[segments.length - 1].toLowerCase();
+    if (baseName.startsWith('.env') && baseName !== '.env.example') {
+      throw new Error('Editing secret environment files is forbidden.');
+    }
+    const normalizedRel = segments.join('/');
+    const absPath = resolveContainedPath(root, normalizedRel);
+    const realBase = fs.realpathSync(root);
+    let checkPath = absPath;
+    while (!fs.existsSync(checkPath)) {
+      const parent = path.dirname(checkPath);
+      if (parent === checkPath) break;
+      checkPath = parent;
+    }
+    if (fs.existsSync(checkPath)) {
+      const realCheck = fs.realpathSync(checkPath);
+      if (realCheck !== realBase && !realCheck.startsWith(realBase + path.sep)) {
+        throw new Error('Target path escapes the active workspace via symlink.');
+      }
+    }
+    return { absPath, normalizedRel };
+  }
+
+  function validateEditSyntax(filePath: string, content: string): { ok: boolean; error?: string } {
+    const ext = path.extname(filePath).toLowerCase();
+    if (ext === '.json') {
+      try {
+        JSON.parse(content);
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: `JSON syntax error: ${(err as Error).message}` };
+      }
+    }
+    if (['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs'].includes(ext)) {
+      try {
+        const plugins: Array<'typescript' | 'jsx' | 'decorators-legacy'> = [];
+        if (['.ts', '.tsx', '.mts', '.cts'].includes(ext)) plugins.push('typescript');
+        if (['.tsx', '.jsx'].includes(ext)) plugins.push('jsx');
+        plugins.push('decorators-legacy');
+        parse(content, { sourceType: 'unambiguous', errorRecovery: false, plugins });
+        return { ok: true };
+      } catch (err) {
+        return { ok: false, error: `Syntax error: ${(err as Error).message}` };
+      }
+    }
+    return { ok: true };
+  }
+
+  function atomicWriteText(targetPath: string, content: string): void {
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+    const tmpPath = path.join(
+      path.dirname(targetPath),
+      `.apidacs-tmp-${process.pid}-${crypto.randomBytes(6).toString('hex')}`,
+    );
+    fs.writeFileSync(tmpPath, content, 'utf8');
+    fs.renameSync(tmpPath, targetPath);
+  }
+
+  app.post('/api/chat/remediation/preview', (req, res) => {
+    try {
+      const filePath = typeof req.body?.filePath === 'string' ? req.body.filePath : '';
+      const proposedContent = typeof req.body?.proposedContent === 'string' ? req.body.proposedContent : null;
+      const action = req.body?.action === 'create' ? 'create' : 'edit';
+      if (proposedContent === null) {
+        res.status(400).json({ error: 'proposedContent string is required.' });
+        return;
+      }
+      if (Buffer.byteLength(proposedContent, 'utf8') > MAX_EDIT_BYTES) {
+        res.status(413).json({ error: 'Proposed file exceeds the 512 KB edit limit.' });
+        return;
+      }
+
+      const root = getActiveWorkspaceInfo().rootPath;
+      const { absPath, normalizedRel } = resolveEditableWorkspacePath(root, filePath);
+      const exists = fs.existsSync(absPath);
+      if (exists && !fs.statSync(absPath).isFile()) {
+        res.status(400).json({ error: 'Target path is not a regular file.' });
+        return;
+      }
+      const originalContent = exists ? fs.readFileSync(absPath, 'utf8') : '';
+      const originalSha256 = exists ? hashNormalizedContent(originalContent) : null;
+      const syntax = validateEditSyntax(normalizedRel, proposedContent);
+      const diff = computeLineDiff(normalizedRel, originalContent, proposedContent, 3);
+      res.json({
+        filePath: normalizedRel,
+        action: exists ? (action === 'create' ? 'edit' : action) : 'create',
+        exists,
+        originalSha256,
+        syntaxOk: syntax.ok,
+        syntaxError: syntax.error || null,
+        additions: diff.additions,
+        deletions: diff.deletions,
+        unifiedDiff: diff.unifiedDiff,
+      });
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/chat/remediation/apply', requireLevel3('APPLY_COPILOT_EDIT'), (req, res) => {
+    try {
+      const filePath = typeof req.body?.filePath === 'string' ? req.body.filePath : '';
+      const proposedContent = typeof req.body?.proposedContent === 'string' ? req.body.proposedContent : null;
+      const expectedOriginalSha256 =
+        typeof req.body?.expectedOriginalSha256 === 'string' && req.body.expectedOriginalSha256
+          ? req.body.expectedOriginalSha256
+          : null;
+      const summary = typeof req.body?.summary === 'string' ? req.body.summary.slice(0, 240) : 'Co-Pilot remediation edit';
+      const shouldRescan = req.body?.rescan !== false;
+      const actor = (req as express.Request & { level3Actor?: string }).level3Actor || 'level3-operator';
+
+      if (proposedContent === null) {
+        res.status(400).json({ error: 'proposedContent string is required.' });
+        return;
+      }
+      if (Buffer.byteLength(proposedContent, 'utf8') > MAX_EDIT_BYTES) {
+        res.status(413).json({ error: 'Proposed file exceeds the 512 KB edit limit.' });
+        return;
+      }
+
+      const wsId = activeWorkspaceId();
+      const root = getActiveWorkspaceInfo().rootPath;
+      const { absPath, normalizedRel } = resolveEditableWorkspacePath(root, filePath);
+      const syntax = validateEditSyntax(normalizedRel, proposedContent);
+      if (!syntax.ok) {
+        res.status(422).json({ error: syntax.error || 'Syntax validation failed.' });
+        return;
+      }
+
+      const exists = fs.existsSync(absPath);
+      if (exists && !fs.statSync(absPath).isFile()) {
+        res.status(400).json({ error: 'Target path is not a regular file.' });
+        return;
+      }
+      const originalContent = exists ? fs.readFileSync(absPath, 'utf8') : '';
+      const originalSha256 = exists ? hashNormalizedContent(originalContent) : null;
+      if (exists && expectedOriginalSha256 && originalSha256 !== expectedOriginalSha256) {
+        res.status(409).json({
+          error: 'File changed on disk since the diff preview was generated. Refresh preview before applying.',
+        });
+        return;
+      }
+
+      const diff = computeLineDiff(normalizedRel, originalContent, proposedContent, 3);
+      atomicWriteText(absPath, proposedContent);
+      const appliedSha256 = hashNormalizedContent(proposedContent);
+      const editId = stableId('cpedit', wsId, normalizedRel, Date.now().toString(), crypto.randomBytes(4).toString('hex'));
+
+      copilotEditBackups.set(editId, {
+        editId,
+        workspaceId: wsId,
+        filePath: normalizedRel,
+        existed: exists,
+        originalContent,
+        originalSha256,
+        appliedSha256,
+        appliedAt: new Date().toISOString(),
+        summary,
+      });
+      if (copilotEditBackups.size > 100) {
+        const oldestKey = copilotEditBackups.keys().next().value;
+        if (oldestKey) copilotEditBackups.delete(oldestKey);
+      }
+
+      securityManager.recordAudit(
+        3,
+        actor,
+        'APPLY_COPILOT_EDIT',
+        normalizedRel,
+        'ALLOWED',
+        `${exists ? 'Edited' : 'Created'} ${normalizedRel} (+${diff.additions}/-${diff.deletions}): ${summary}`,
+      );
+
+      let verification: { scanned: boolean; openFindings?: number; decision?: string } = { scanned: false };
+      if (shouldRescan) {
+        try {
+          verification = withRegistry((_reg, engine, scanRoot) => {
+            engine.runFullScanAndLifecycle(scanRoot, {
+              scanMode: 'FULL',
+              scanConfig: loadScanConfig(scanRoot),
+            });
+            const compliance = engine.evaluateCompliance(scanRoot, false);
+            return {
+              scanned: true,
+              openFindings: compliance.metrics.openFindings,
+              decision: compliance.decision,
+            };
+          });
+        } catch {
+          verification = { scanned: false };
+        }
+      }
+
+      res.json({
+        ok: true,
+        editId,
+        filePath: normalizedRel,
+        existed: exists,
+        additions: diff.additions,
+        deletions: diff.deletions,
+        appliedSha256,
+        verification,
+      });
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
+    }
+  });
+
+  app.post('/api/chat/remediation/revert', requireLevel3('REVERT_COPILOT_EDIT'), (req, res) => {
+    try {
+      const editId = typeof req.body?.editId === 'string' ? req.body.editId : '';
+      const backup = copilotEditBackups.get(editId);
+      const wsId = activeWorkspaceId();
+      if (!backup || backup.workspaceId !== wsId) {
+        res.status(404).json({ error: 'Edit backup not found for the active workspace.' });
+        return;
+      }
+
+      const root = getActiveWorkspaceInfo().rootPath;
+      const { absPath, normalizedRel } = resolveEditableWorkspacePath(root, backup.filePath);
+      if (!fs.existsSync(absPath)) {
+        res.status(409).json({ error: 'Target file no longer exists on disk; revert aborted.' });
+        return;
+      }
+      const currentSha = hashNormalizedContent(fs.readFileSync(absPath, 'utf8'));
+      if (currentSha !== backup.appliedSha256) {
+        res.status(409).json({
+          error: 'File was modified after the Co-Pilot edit; revert aborted to protect newer edits.',
+        });
+        return;
+      }
+
+      if (backup.existed) {
+        atomicWriteText(absPath, backup.originalContent);
+      } else {
+        fs.unlinkSync(absPath);
+      }
+      copilotEditBackups.delete(editId);
+
+      const actor = (req as express.Request & { level3Actor?: string }).level3Actor || 'level3-operator';
+      securityManager.recordAudit(
+        3,
+        actor,
+        'REVERT_COPILOT_EDIT',
+        normalizedRel,
+        'ALLOWED',
+        `Reverted Co-Pilot edit ${editId} (${backup.existed ? 'restored original bytes' : 'removed created file'}).`,
+      );
+
+      let verification: { scanned: boolean; openFindings?: number; decision?: string } = { scanned: false };
+      try {
+        verification = withRegistry((_reg, engine, scanRoot) => {
+          engine.runFullScanAndLifecycle(scanRoot, {
+            scanMode: 'FULL',
+            scanConfig: loadScanConfig(scanRoot),
+          });
+          const compliance = engine.evaluateCompliance(scanRoot, false);
+          return {
+            scanned: true,
+            openFindings: compliance.metrics.openFindings,
+            decision: compliance.decision,
+          };
+        });
+      } catch {
+        verification = { scanned: false };
+      }
+
+      res.json({ ok: true, filePath: normalizedRel, reverted: true, verification });
+    } catch (err) {
+      res.status(400).json({ error: (err as Error).message });
     }
   });
 
