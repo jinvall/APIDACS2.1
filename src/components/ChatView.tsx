@@ -1,6 +1,7 @@
-import { Bot, Eraser, Send, Sparkles, User } from 'lucide-react';
+import { Bot, Eraser, Paperclip, Send, Sparkles, User, X } from 'lucide-react';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { ChatMetaPayload } from '../types/apidacs';
+import { CopilotEditCard, ParsedEditBlock } from './CopilotEditCard';
 
 type ChatModelId = ChatMetaPayload['defaultModel'];
 
@@ -19,20 +20,83 @@ interface ChatViewProps {
     name: string;
     sourceType: string;
   };
+  level3Token?: string | null;
+  level3Unlocked?: boolean;
+  onRequestLevel3Unlock?: () => void;
+  onWorkspaceChanged?: () => void;
 }
 
-const STARTER_PROMPTS = [
+type MessageSegment =
+  | { kind: 'text'; text: string }
+  | { kind: 'edit'; edit: ParsedEditBlock };
+
+function parseMessageSegments(raw: string): MessageSegment[] {
+  const segments: MessageSegment[] = [];
+  const regex = /```apidacs-edit\s+([^\n]*)\n([\s\S]*?)```/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(raw)) !== null) {
+    if (match.index > lastIndex) {
+      const before = raw.slice(lastIndex, match.index).trim();
+      if (before) segments.push({ kind: 'text', text: before });
+    }
+    const header = match[1] || '';
+    const content = match[2] ?? '';
+    const pathMatch = header.match(/path="([^"]+)"/);
+    const actionMatch = header.match(/action="(edit|create)"/);
+    const summaryMatch = header.match(/summary="([^"]*)"/);
+    const filePath = pathMatch?.[1]?.trim() || '';
+    if (filePath) {
+      segments.push({
+        kind: 'edit',
+        edit: {
+          filePath,
+          action: actionMatch?.[1] === 'create' ? 'create' : 'edit',
+          summary: summaryMatch?.[1] || '',
+          content,
+        },
+      });
+    } else {
+      segments.push({ kind: 'text', text: match[0] });
+    }
+    lastIndex = match.index + match[0].length;
+  }
+  if (lastIndex < raw.length) {
+    const tail = raw.slice(lastIndex).trim();
+    if (tail) segments.push({ kind: 'text', text: tail });
+  }
+  return segments.length > 0 ? segments : [{ kind: 'text', text: raw }];
+}
+
+const DEFAULT_STARTER_PROMPTS = [
   'Summarize open findings and what is currently blocking the compliance gate.',
   'Review our active scan configuration scope and suggest what paths or analyzers to adjust.',
   'Walk through the 8-step investigation and 15-point remediation plan for the top finding.',
   'Explain any circular module dependencies or disconnected configuration flows detected.',
 ];
 
-export function ChatView({ activeWorkspace }: ChatViewProps) {
+const ROLE_STARTER_PROMPTS: Record<string, string[]> = {
+  'remediation-specialist': [
+    'Attach the file for the top finding and write the minimal safe fix as an applyable edit.',
+    'Review manual-required proposals and propose targeted code edits for each.',
+    'Draft a Level 3 approval, rollback, and re-scan verification checklist for the top finding.',
+    'Create a focused regression test covering the top open finding.',
+  ],
+};
+
+export function ChatView({
+  activeWorkspace,
+  level3Token,
+  level3Unlocked,
+  onRequestLevel3Unlock,
+  onWorkspaceChanged,
+}: ChatViewProps) {
   const [meta, setMeta] = useState<ChatMetaPayload | null>(null);
   const [selectedModel, setSelectedModel] = useState<ChatModelId>('gemini-4-hydrogen');
   const [selectedRoleId, setSelectedRoleId] = useState<string>('integrity-architect');
   const [includeContext, setIncludeContext] = useState(true);
+  const [attachedFileInput, setAttachedFileInput] = useState('');
+  const [attachedFiles, setAttachedFiles] = useState<string[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState(false);
@@ -58,6 +122,7 @@ export function ChatView({ activeWorkspace }: ChatViewProps) {
 
   const activeRole = meta?.roles.find((r) => r.id === selectedRoleId);
   const activeModel = meta?.models.find((m) => m.id === selectedModel);
+  const starterPrompts = ROLE_STARTER_PROMPTS[selectedRoleId] || DEFAULT_STARTER_PROMPTS;
 
   async function sendMessage(textToSend: string) {
     const trimmed = textToSend.trim();
@@ -98,6 +163,7 @@ export function ChatView({ activeWorkspace }: ChatViewProps) {
           model: selectedModel,
           roleId: selectedRoleId,
           includeWorkspaceContext: includeContext,
+          attachedFilePaths: attachedFiles,
           history: historyForApi,
           message: trimmed,
         }),
@@ -254,6 +320,74 @@ export function ChatView({ activeWorkspace }: ChatViewProps) {
             )}
           </div>
         </div>
+
+        {selectedRoleId === 'remediation-specialist' && (
+          <div className="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="chat-attach-file" className="text-xs font-medium text-slate-600 dark:text-slate-400 inline-flex items-center gap-1.5">
+                <Paperclip className="w-3.5 h-3.5" />
+                <span>Attach Source Files for Direct Code Edits (up to 4)</span>
+              </label>
+              <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                {level3Unlocked ? 'Level 3 Unlocked' : 'Level 3 Locked (required to apply edits)'}
+              </span>
+            </div>
+            <div className="flex gap-2">
+              <input
+                id="chat-attach-file"
+                type="text"
+                value={attachedFileInput}
+                onChange={(e) => setAttachedFileInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    const cleaned = attachedFileInput.trim();
+                    if (cleaned && !attachedFiles.includes(cleaned) && attachedFiles.length < 4) {
+                      setAttachedFiles((prev) => [...prev, cleaned]);
+                      setAttachedFileInput('');
+                    }
+                  }
+                }}
+                placeholder="Relative path, e.g. src/example.ts"
+                className="flex-1 px-3 py-1.5 text-xs font-mono bg-white dark:bg-slate-950 text-slate-900 dark:text-slate-100 border border-slate-300 dark:border-slate-700 rounded-md focus:outline-none focus:border-slate-500"
+              />
+              <button
+                type="button"
+                onClick={() => {
+                  const cleaned = attachedFileInput.trim();
+                  if (cleaned && !attachedFiles.includes(cleaned) && attachedFiles.length < 4) {
+                    setAttachedFiles((prev) => [...prev, cleaned]);
+                    setAttachedFileInput('');
+                  }
+                }}
+                disabled={!attachedFileInput.trim() || attachedFiles.length >= 4}
+                className="px-3 py-1.5 text-xs font-medium border border-slate-300 dark:border-slate-700 rounded-md bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 disabled:opacity-50"
+              >
+                Attach
+              </button>
+            </div>
+            {attachedFiles.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {attachedFiles.map((fp) => (
+                  <span
+                    key={fp}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-mono bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded text-slate-700 dark:text-slate-200"
+                  >
+                    <span>{fp}</span>
+                    <button
+                      type="button"
+                      onClick={() => setAttachedFiles((prev) => prev.filter((item) => item !== fp))}
+                      className="text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                      aria-label={`Remove ${fp}`}
+                    >
+                      <X className="w-3 h-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       {/* Scrollable Conversation Thread */}
@@ -273,7 +407,7 @@ export function ChatView({ activeWorkspace }: ChatViewProps) {
                 </p>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 w-full pt-2">
-                {STARTER_PROMPTS.map((prompt) => (
+                {starterPrompts.map((prompt) => (
                   <button
                     key={prompt}
                     type="button"
@@ -319,8 +453,29 @@ export function ChatView({ activeWorkspace }: ChatViewProps) {
                     <span aria-hidden="true">·</span>
                     <span>{m.createdAt}</span>
                   </div>
-                  <div className="whitespace-pre-wrap leading-relaxed break-words">
-                    {m.text || (streaming && m.role === 'model' ? 'Thinking...' : '')}
+                  <div className="leading-relaxed break-words space-y-2">
+                    {m.role === 'model' && m.text ? (
+                      parseMessageSegments(m.text).map((seg, idx) =>
+                        seg.kind === 'edit' ? (
+                          <CopilotEditCard
+                            key={`${m.id}-edit-${idx}`}
+                            edit={seg.edit}
+                            level3Token={level3Token}
+                            level3Unlocked={level3Unlocked}
+                            onRequestLevel3Unlock={onRequestLevel3Unlock}
+                            onWorkspaceChanged={onWorkspaceChanged}
+                          />
+                        ) : (
+                          <div key={`${m.id}-txt-${idx}`} className="whitespace-pre-wrap">
+                            {seg.text}
+                          </div>
+                        ),
+                      )
+                    ) : (
+                      <div className="whitespace-pre-wrap">
+                        {m.text || (streaming && m.role === 'model' ? 'Thinking...' : '')}
+                      </div>
+                    )}
                   </div>
                 </div>
 

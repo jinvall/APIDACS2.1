@@ -4,9 +4,12 @@
   "version": "0.0.0",
   "license": "MIT",
   "type": "module",
+  "engines": {
+    "node": ">=22.5.0"
+  },
   "scripts": {
     "dev": "tsx server.ts",
-    "start": "tsx server.ts",
+    "start": "node --no-warnings dist-cli/server.cjs",
     "build": "vite build && node scripts/build-cli.mjs",
     "build:cli": "node scripts/build-cli.mjs",
     "build:pkg": "node scripts/build-installers.mjs",

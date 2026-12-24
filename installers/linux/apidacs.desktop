@@ -2,7 +2,7 @@
 Type=Application
 Name=APIDACS Integrity Console
 Comment=Automated Project Integrity, Dependency Tracking & Finding Lifecycle
-Exec=apidacs serve --port 3400
-Terminal=true
+Exec=apidacs serve --port 3400 --desktop --open
+Terminal=false
 Categories=Development;Utility;
 Icon=apidacs

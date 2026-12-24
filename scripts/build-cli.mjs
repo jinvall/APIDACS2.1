@@ -56,6 +56,8 @@ if (process.argv.includes('--verify')) {
 
 fs.mkdirSync(outDir, { recursive: true });
 
+const serverOutfile = path.join(outDir, 'server.cjs');
+
 await esbuild.build({
   entryPoints: [path.join(rootDir, 'src', 'apidacs', 'cli-entry.ts')],
   bundle: true,
@@ -69,11 +71,34 @@ await esbuild.build({
   logLevel: 'info',
 });
 
+await esbuild.build({
+  entryPoints: [path.join(rootDir, 'server.ts')],
+  bundle: true,
+  platform: 'node',
+  target: 'node22',
+  format: 'cjs',
+  outfile: serverOutfile,
+  external: ['node:sqlite', 'vite'],
+  banner: {
+    js: '#!/usr/bin/env -S node --no-warnings',
+  },
+  minify: false,
+  sourcemap: false,
+  logLevel: 'info',
+});
+
 if (process.platform !== 'win32') {
   fs.chmodSync(outfile, 0o755);
+  fs.chmodSync(serverOutfile, 0o755);
 }
 
 const digest = sha256File(outfile);
-fs.writeFileSync(checksumFile, `${digest}  apidacs.cjs\n`, 'utf8');
+const serverDigest = sha256File(serverOutfile);
+fs.writeFileSync(
+  checksumFile,
+  `${digest}  apidacs.cjs\n${serverDigest}  server.cjs\n`,
+  'utf8',
+);
 
-console.log(`Built cross-platform executable bundle: ${outfile} (sha256:${digest.slice(0, 16)}...)`);
+console.log(`Built cross-platform CLI bundle: ${outfile} (sha256:${digest.slice(0, 16)}...)`);
+console.log(`Built standalone GUI server bundle: ${serverOutfile} (sha256:${serverDigest.slice(0, 16)}...)`);

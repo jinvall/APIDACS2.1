@@ -1,5 +1,7 @@
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { generateAllMarkdownDocs, validateDocumentationConsistency } from './docs.js';
 import { getGitStatus, installGitHooks } from './git.js';
@@ -86,7 +88,7 @@ Core Commands (APIDACS & APIDACSI):
   audit                               Run full scan, docs generation, and strict compliance audit
   selftest                            Execute the controlled synthetic acceptance test suite
   hooks install                       Install cross-platform Git pre-commit and pre-push hooks
-  serve [--port 3000]                 Start standalone local APIDACS HTTP API & status console
+  serve [--port 3400] [--open] [--desktop]  Start local APIDACS full GUI workbench (or console)
 
   findings status|list|inspect <id>|history <id>|reconcile|report
   findings classify <id> --classification <C> --disposition <D> [--confidence HIGH] [--rationale "..."]
@@ -170,7 +172,17 @@ export async function runCli(argv: string[]): Promise<number> {
 
   if (cmd === 'serve') {
     const port = typeof flags.port === 'string' ? Number(flags.port) : 3400;
-    return await startStandaloneServe(projectRoot, port);
+    const isDesktop = Boolean(flags.desktop);
+    const shouldOpen = !Boolean(flags['no-open']) && (Boolean(flags.open) || isDesktop);
+    const explicitProject = typeof flags.project === 'string' || typeof flags.p === 'string';
+    const serveRoot =
+      isDesktop && !explicitProject
+        ? path.join(os.homedir(), 'APIDACS-Workspace')
+        : projectRoot;
+    if (!fs.existsSync(serveRoot)) {
+      fs.mkdirSync(serveRoot, { recursive: true });
+    }
+    return await startStandaloneServe(serveRoot, port, { openBrowser: shouldOpen, appMode: isDesktop });
   }
 
   const registry = new IntegrityRegistry(projectRoot);
@@ -554,7 +566,240 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-async function startStandaloneServe(projectRoot: string, port: number): Promise<number> {
+function checkApidacsHealth(port: number): Promise<'gui' | 'legacy' | 'none'> {
+  return new Promise((resolve) => {
+    const req = http.get(`http://127.0.0.1:${port}/api/health`, { timeout: 750 }, (res) => {
+      if (res.statusCode !== 200) {
+        res.resume();
+        resolve('none');
+        return;
+      }
+      let body = '';
+      res.setEncoding('utf8');
+      res.on('data', (chunk) => {
+        if (body.length < 4096) body += chunk;
+      });
+      res.on('end', () => {
+        try {
+          const parsed = JSON.parse(body) as { ok?: boolean; gui?: boolean };
+          if (parsed && parsed.ok && parsed.gui === true) {
+            resolve('gui');
+            return;
+          }
+          if (parsed && parsed.ok) {
+            resolve('legacy');
+            return;
+          }
+        } catch {
+          // Not an APIDACS JSON health endpoint
+        }
+        resolve('none');
+      });
+    });
+    req.on('error', () => resolve('none'));
+    req.on('timeout', () => {
+      req.destroy();
+      resolve('none');
+    });
+  });
+}
+
+function isPortAvailable(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const tester = http.createServer();
+    tester.once('error', () => resolve(false));
+    tester.once('listening', () => {
+      tester.close(() => resolve(true));
+    });
+    tester.listen(port, '127.0.0.1');
+  });
+}
+
+function openUrlInBrowser(url: string, appMode = false): void {
+  try {
+    if (process.platform === 'win32') {
+      if (appMode) {
+        const winCandidates = [
+          'msedge',
+          'chrome',
+          path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft', 'Edge', 'Application', 'msedge.exe'),
+          path.join(process.env['ProgramFiles'] || 'C:\\Program Files', 'Google', 'Chrome', 'Application', 'chrome.exe'),
+          path.join(process.env['LOCALAPPDATA'] || '', 'Google', 'Chrome', 'Application', 'chrome.exe'),
+        ];
+        for (const bin of winCandidates) {
+          if (bin.includes('\\') && !fs.existsSync(bin)) continue;
+          try {
+            const child = spawn(bin, [`--app=${url}`], {
+              detached: true,
+              stdio: 'ignore',
+              windowsHide: false,
+            });
+            child.on('error', () => {});
+            child.unref();
+            return;
+          } catch {
+            // Try next candidate
+          }
+        }
+      }
+      spawn('cmd.exe', ['/c', 'start', '', url], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+      }).unref();
+    } else if (process.platform === 'darwin') {
+      if (appMode) {
+        const macApps = [
+          '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+          '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+          '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+        ];
+        for (const bin of macApps) {
+          if (fs.existsSync(bin)) {
+            spawn(bin, [`--app=${url}`], { detached: true, stdio: 'ignore' }).unref();
+            return;
+          }
+        }
+      }
+      spawn('open', [url], { detached: true, stdio: 'ignore' }).unref();
+    } else {
+      if (appMode) {
+        const linuxBins = ['google-chrome', 'chromium', 'chromium-browser', 'brave-browser', 'microsoft-edge'];
+        const pathDirs = (process.env.PATH || '').split(path.delimiter).filter(Boolean);
+        for (const name of linuxBins) {
+          const found = pathDirs.find((d) => fs.existsSync(path.join(d, name)));
+          if (found) {
+            spawn(path.join(found, name), [`--app=${url}`], { detached: true, stdio: 'ignore' }).unref();
+            return;
+          }
+        }
+      }
+      spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
+    }
+  } catch {
+    // Non-fatal in headless environments
+  }
+}
+
+function locateBundledGuiAssets(): { serverBundle: string; staticDir: string } | null {
+  const candidates: Array<{ serverBundle: string; staticDir: string }> = [];
+  const baseDir = typeof __dirname === 'string' ? __dirname : path.dirname(process.argv[1] || process.cwd());
+  // Installed layout: <lib>/apidacs.cjs, <lib>/server.cjs, <lib>/web/index.html
+  candidates.push({
+    serverBundle: path.join(baseDir, 'server.cjs'),
+    staticDir: path.join(baseDir, 'web'),
+  });
+  // Windows installed layout: <install>/dist-cli/apidacs.cjs, <install>/dist-cli/server.cjs, <install>/web/index.html
+  candidates.push({
+    serverBundle: path.join(baseDir, 'server.cjs'),
+    staticDir: path.resolve(baseDir, '..', 'web'),
+  });
+  // Repository / dev build layout: dist-cli/apidacs.cjs, dist-cli/server.cjs, dist/index.html
+  candidates.push({
+    serverBundle: path.join(baseDir, 'server.cjs'),
+    staticDir: path.resolve(baseDir, '..', 'dist'),
+  });
+
+  for (const c of candidates) {
+    if (fs.existsSync(c.serverBundle) && fs.existsSync(path.join(c.staticDir, 'index.html'))) {
+      return c;
+    }
+  }
+  return null;
+}
+
+async function startStandaloneServe(
+  projectRoot: string,
+  port: number,
+  options: { openBrowser?: boolean; appMode?: boolean } = {},
+): Promise<number> {
+  const openBrowser = Boolean(options.openBrowser);
+  const appMode = Boolean(options.appMode);
+  const guiAssets = locateBundledGuiAssets();
+
+  if (appMode && !guiAssets) {
+    console.error(
+      'Error: Full APIDACS GUI bundle (server.cjs and web/) is missing from this installation. Reinstall using the latest full installer package.',
+    );
+    return 1;
+  }
+
+  let targetPort = port;
+  const initialState = await checkApidacsHealth(targetPort);
+  if (initialState === 'gui') {
+    const url = `http://127.0.0.1:${targetPort}`;
+    console.log(`APIDACS GUI is already running at ${url}`);
+    if (openBrowser) openUrlInBrowser(url, appMode);
+    return 0;
+  }
+
+  // Avoid colliding with an older legacy status console or another process on the default port
+  if (guiAssets && (initialState === 'legacy' || !(await isPortAvailable(targetPort)))) {
+    for (let candidate = port + 1; candidate <= port + 20; candidate++) {
+      const state = await checkApidacsHealth(candidate);
+      if (state === 'gui') {
+        const url = `http://127.0.0.1:${candidate}`;
+        console.log(`APIDACS GUI is already running at ${url}`);
+        if (openBrowser) openUrlInBrowser(url, appMode);
+        return 0;
+      }
+      if (state === 'none' && (await isPortAvailable(candidate))) {
+        console.log(`Port ${port} is occupied by a legacy console or another app; launching full GUI on port ${candidate}.`);
+        targetPort = candidate;
+        break;
+      }
+    }
+  }
+
+  const url = `http://127.0.0.1:${targetPort}`;
+
+  // Prefer the full bundled React GUI + Express server when installed/built
+  if (guiAssets) {
+    const child = spawn(process.execPath, ['--no-warnings', guiAssets.serverBundle], {
+      cwd: projectRoot,
+      env: {
+        ...process.env,
+        NODE_ENV: 'production',
+        HOST: '127.0.0.1',
+        PORT: String(targetPort),
+        APIDACS_STATIC_DIR: guiAssets.staticDir,
+      },
+      stdio: 'inherit',
+      windowsHide: true,
+    });
+
+    if (openBrowser) {
+      let opened = false;
+      for (let i = 0; i < 40; i++) {
+        if (child.exitCode !== null) break;
+        if ((await checkApidacsHealth(targetPort)) === 'gui') {
+          openUrlInBrowser(url, appMode);
+          opened = true;
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      if (!opened && child.exitCode === null) {
+        openUrlInBrowser(url, appMode);
+      }
+    }
+
+    const forward = (sig: NodeJS.Signals) => {
+      try {
+        child.kill(sig);
+      } catch {
+        // Ignore if already exited
+      }
+    };
+    process.on('SIGINT', () => forward('SIGINT'));
+    process.on('SIGTERM', () => forward('SIGTERM'));
+
+    return await new Promise<number>((resolve) => {
+      child.on('exit', (code) => resolve(code ?? 0));
+      child.on('error', () => resolve(1));
+    });
+  }
+
   const server = http.createServer((req, res) => {
     const reg = new IntegrityRegistry(projectRoot);
     const engine = new LifecycleEngine(reg);
@@ -605,7 +850,8 @@ async function startStandaloneServe(projectRoot: string, port: number): Promise<
 
   await new Promise<void>((resolve) => {
     server.listen(port, '127.0.0.1', () => {
-      console.log(`APIDACS standalone local server listening on http://127.0.0.1:${port} (project: ${projectRoot})`);
+      console.log(`APIDACS standalone local server listening on ${url} (project: ${projectRoot})`);
+      if (openBrowser) openUrlInBrowser(url);
       resolve();
     });
   });
