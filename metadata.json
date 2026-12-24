@@ -1,0 +1,6 @@
+{
+  "name": "APIDACS",
+  "description": "Automated Project Integrity, Dependency Tracking & Agent Compliance System with universal cross-platform CLI executable for Windows, macOS, and Linux.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
