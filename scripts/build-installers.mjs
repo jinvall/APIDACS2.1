@@ -10,10 +10,20 @@ const outDir = path.join(rootDir, 'dist-installers');
 fs.mkdirSync(outDir, { recursive: true });
 
 const cliBundle = path.join(rootDir, 'dist-cli', 'apidacs.cjs');
-if (!fs.existsSync(cliBundle)) {
+const serverBundle = path.join(rootDir, 'dist-cli', 'server.cjs');
+const webDistDir = path.join(rootDir, 'dist');
+if (!fs.existsSync(cliBundle) || !fs.existsSync(serverBundle)) {
   const res = spawnSync(process.execPath, [path.join(rootDir, 'scripts', 'build-cli.mjs')], {
     cwd: rootDir,
     stdio: 'inherit',
+  });
+  if (res.status !== 0) process.exit(res.status || 1);
+}
+if (!fs.existsSync(path.join(webDistDir, 'index.html'))) {
+  const res = spawnSync('npx', ['vite', 'build'], {
+    cwd: rootDir,
+    stdio: 'inherit',
+    shell: process.platform === 'win32',
   });
   if (res.status !== 0) process.exit(res.status || 1);
 }
@@ -53,6 +63,8 @@ const zip = new JSZip();
 const rootPrefix = 'apidacs-installer-1.0.0/';
 const includePaths = [
   'dist-cli/apidacs.cjs',
+  'dist-cli/server.cjs',
+  'requirements.txt',
   'bin/apidacs',
   'bin/apidacs.cmd',
   'bin/apidacs.ps1',
@@ -91,9 +103,28 @@ for (const rel of includePaths) {
   zip.file(`${rootPrefix}${rel}`, fs.readFileSync(full), isExec ? { unixPermissions: '755' } : undefined);
 }
 
+function addDirToZip(dirPath, zipPrefix) {
+  if (!fs.existsSync(dirPath)) return;
+  for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+    const full = path.join(dirPath, entry.name);
+    const rel = `${zipPrefix}/${entry.name}`;
+    if (entry.isDirectory()) {
+      addDirToZip(full, rel);
+    } else if (entry.isFile()) {
+      zip.file(rel, fs.readFileSync(full));
+    }
+  }
+}
+addDirToZip(webDistDir, `${rootPrefix}web`);
+
 zip.file(
   `${rootPrefix}INSTALL.md`,
   `# APIDACS Installer Package v1.0.0
+
+## Runtime Requirements (see \`requirements.txt\`)
+- **Node.js >= 22.5.0** (required for built-in \`node:sqlite\`).
+- No \`npm install\` is needed — \`dist-cli/apidacs.cjs\` is a self-contained bundle.
+- No Python \`venv\` or \`pip\` packages are required for APIDACS itself (\`requirements.txt\` is a no-op for \`pip\` and only documents optional Python target project setup).
 
 ## Install on Windows
 Double-click \`installers\\windows\\install-windows.bat\` (or run \`powershell -ExecutionPolicy Bypass -File installers\\windows\\install-windows.ps1\`).

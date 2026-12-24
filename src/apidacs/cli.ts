@@ -1,5 +1,7 @@
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
 import path from 'node:path';
 import { generateAllMarkdownDocs, validateDocumentationConsistency } from './docs.js';
 import { getGitStatus, installGitHooks } from './git.js';
@@ -86,7 +88,7 @@ Core Commands (APIDACS & APIDACSI):
   audit                               Run full scan, docs generation, and strict compliance audit
   selftest                            Execute the controlled synthetic acceptance test suite
   hooks install                       Install cross-platform Git pre-commit and pre-push hooks
-  serve [--port 3000]                 Start standalone local APIDACS HTTP API & status console
+  serve [--port 3400] [--open] [--desktop]  Start local APIDACS full GUI workbench (or console)
 
   findings status|list|inspect <id>|history <id>|reconcile|report
   findings classify <id> --classification <C> --disposition <D> [--confidence HIGH] [--rationale "..."]
@@ -170,7 +172,17 @@ export async function runCli(argv: string[]): Promise<number> {
 
   if (cmd === 'serve') {
     const port = typeof flags.port === 'string' ? Number(flags.port) : 3400;
-    return await startStandaloneServe(projectRoot, port);
+    const isDesktop = Boolean(flags.desktop);
+    const shouldOpen = !Boolean(flags['no-open']) && (Boolean(flags.open) || isDesktop);
+    const explicitProject = typeof flags.project === 'string' || typeof flags.p === 'string';
+    const serveRoot =
+      isDesktop && !explicitProject
+        ? path.join(os.homedir(), 'APIDACS-Workspace')
+        : projectRoot;
+    if (!fs.existsSync(serveRoot)) {
+      fs.mkdirSync(serveRoot, { recursive: true });
+    }
+    return await startStandaloneServe(serveRoot, port, { openBrowser: shouldOpen });
   }
 
   const registry = new IntegrityRegistry(projectRoot);
@@ -554,7 +566,128 @@ function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-async function startStandaloneServe(projectRoot: string, port: number): Promise<number> {
+function checkApidacsHealth(port: number): Promise<boolean> {
+  return new Promise((resolve) => {
+    const req = http.get(`http://127.0.0.1:${port}/api/health`, { timeout: 750 }, (res) => {
+      res.resume();
+      resolve(res.statusCode === 200);
+    });
+    req.on('error', () => resolve(false));
+    req.on('timeout', () => {
+      req.destroy();
+      resolve(false);
+    });
+  });
+}
+
+function openUrlInBrowser(url: string): void {
+  try {
+    if (process.platform === 'win32') {
+      spawn('cmd.exe', ['/c', 'start', '', url], {
+        detached: true,
+        stdio: 'ignore',
+        windowsHide: true,
+      }).unref();
+    } else if (process.platform === 'darwin') {
+      spawn('open', [url], { detached: true, stdio: 'ignore' }).unref();
+    } else {
+      spawn('xdg-open', [url], { detached: true, stdio: 'ignore' }).unref();
+    }
+  } catch {
+    // Non-fatal in headless environments
+  }
+}
+
+function locateBundledGuiAssets(): { serverBundle: string; staticDir: string } | null {
+  const candidates: Array<{ serverBundle: string; staticDir: string }> = [];
+  const baseDir = typeof __dirname === 'string' ? __dirname : path.dirname(process.argv[1] || process.cwd());
+  // Installed layout: <lib>/apidacs.cjs, <lib>/server.cjs, <lib>/web/index.html
+  candidates.push({
+    serverBundle: path.join(baseDir, 'server.cjs'),
+    staticDir: path.join(baseDir, 'web'),
+  });
+  // Windows installed layout: <install>/dist-cli/apidacs.cjs, <install>/dist-cli/server.cjs, <install>/web/index.html
+  candidates.push({
+    serverBundle: path.join(baseDir, 'server.cjs'),
+    staticDir: path.resolve(baseDir, '..', 'web'),
+  });
+  // Repository / dev build layout: dist-cli/apidacs.cjs, dist-cli/server.cjs, dist/index.html
+  candidates.push({
+    serverBundle: path.join(baseDir, 'server.cjs'),
+    staticDir: path.resolve(baseDir, '..', 'dist'),
+  });
+
+  for (const c of candidates) {
+    if (fs.existsSync(c.serverBundle) && fs.existsSync(path.join(c.staticDir, 'index.html'))) {
+      return c;
+    }
+  }
+  return null;
+}
+
+async function startStandaloneServe(
+  projectRoot: string,
+  port: number,
+  options: { openBrowser?: boolean } = {},
+): Promise<number> {
+  const url = `http://127.0.0.1:${port}`;
+  const openBrowser = Boolean(options.openBrowser);
+
+  // If APIDACS is already running on this port, open the GUI right away instead of colliding
+  if (await checkApidacsHealth(port)) {
+    console.log(`APIDACS is already running at ${url}`);
+    if (openBrowser) openUrlInBrowser(url);
+    return 0;
+  }
+
+  // Prefer the full bundled React GUI + Express server when installed/built
+  const guiAssets = locateBundledGuiAssets();
+  if (guiAssets) {
+    const child = spawn(process.execPath, ['--no-warnings', guiAssets.serverBundle], {
+      cwd: projectRoot,
+      env: {
+        ...process.env,
+        NODE_ENV: 'production',
+        HOST: '127.0.0.1',
+        PORT: String(port),
+        APIDACS_STATIC_DIR: guiAssets.staticDir,
+      },
+      stdio: 'inherit',
+      windowsHide: true,
+    });
+
+    if (openBrowser) {
+      let opened = false;
+      for (let i = 0; i < 40; i++) {
+        if (child.exitCode !== null) break;
+        if (await checkApidacsHealth(port)) {
+          openUrlInBrowser(url);
+          opened = true;
+          break;
+        }
+        await new Promise((r) => setTimeout(r, 200));
+      }
+      if (!opened && child.exitCode === null) {
+        openUrlInBrowser(url);
+      }
+    }
+
+    const forward = (sig: NodeJS.Signals) => {
+      try {
+        child.kill(sig);
+      } catch {
+        // Ignore if already exited
+      }
+    };
+    process.on('SIGINT', () => forward('SIGINT'));
+    process.on('SIGTERM', () => forward('SIGTERM'));
+
+    return await new Promise<number>((resolve) => {
+      child.on('exit', (code) => resolve(code ?? 0));
+      child.on('error', () => resolve(1));
+    });
+  }
+
   const server = http.createServer((req, res) => {
     const reg = new IntegrityRegistry(projectRoot);
     const engine = new LifecycleEngine(reg);
@@ -605,7 +738,8 @@ async function startStandaloneServe(projectRoot: string, port: number): Promise<
 
   await new Promise<void>((resolve) => {
     server.listen(port, '127.0.0.1', () => {
-      console.log(`APIDACS standalone local server listening on http://127.0.0.1:${port} (project: ${projectRoot})`);
+      console.log(`APIDACS standalone local server listening on ${url} (project: ${projectRoot})`);
+      if (openBrowser) openUrlInBrowser(url);
       resolve();
     });
   });

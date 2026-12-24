@@ -18,6 +18,18 @@ mkdir -p "$STAGE_DIR/usr/local/bin" "$STAGE_DIR/usr/local/lib/apidacs" \
 
 cp "$ROOT_DIR/dist-cli/apidacs.cjs" "$STAGE_DIR/usr/local/lib/apidacs/apidacs.cjs"
 chmod 755 "$STAGE_DIR/usr/local/lib/apidacs/apidacs.cjs"
+if [ -f "$ROOT_DIR/dist-cli/server.cjs" ]; then
+  cp "$ROOT_DIR/dist-cli/server.cjs" "$STAGE_DIR/usr/local/lib/apidacs/server.cjs"
+  chmod 755 "$STAGE_DIR/usr/local/lib/apidacs/server.cjs"
+fi
+if [ -d "$ROOT_DIR/dist" ] && [ -f "$ROOT_DIR/dist/index.html" ]; then
+  rm -rf "$STAGE_DIR/usr/local/lib/apidacs/web"
+  cp -R "$ROOT_DIR/dist" "$STAGE_DIR/usr/local/lib/apidacs/web"
+fi
+if [ -f "$ROOT_DIR/requirements.txt" ]; then
+  cp "$ROOT_DIR/requirements.txt" "$STAGE_DIR/usr/local/lib/apidacs/requirements.txt"
+  chmod 644 "$STAGE_DIR/usr/local/lib/apidacs/requirements.txt"
+fi
 
 ARCH="$(uname -m)"
 NATIVE_BIN="$ROOT_DIR/dist-executables/apidacs-macos-$ARCH"
@@ -35,7 +47,7 @@ chmod 755 "$STAGE_DIR/usr/local/bin/apidacs" "$STAGE_DIR/usr/local/bin/integrity
 
 cat > "$STAGE_DIR/Applications/APIDACS.app/Contents/MacOS/APIDACS" <<'EOF'
 #!/usr/bin/env sh
-exec /usr/local/bin/apidacs serve --port 3400
+exec /usr/local/bin/apidacs serve --port 3400 --desktop --open
 EOF
 chmod 755 "$STAGE_DIR/Applications/APIDACS.app/Contents/MacOS/APIDACS"
 

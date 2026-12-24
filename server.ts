@@ -1,7 +1,6 @@
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createServer as createViteServer } from 'vite';
 import {
   generateAllMarkdownDocs,
   getDocsDir,
@@ -1757,14 +1756,19 @@ async function startServer(): Promise<void> {
     }
   });
 
+  app.get('/api/health', (_req, res) => {
+    res.json({ ok: true, gui: true, version: '1.0.0', workspaceRoot: WORKSPACE_ROOT });
+  });
+
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: { middlewareMode: true },
       appType: 'spa',
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.join(WORKSPACE_ROOT, 'dist');
+    const distDir = process.env.APIDACS_STATIC_DIR?.trim() || path.join(WORKSPACE_ROOT, 'dist');
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
       res.sendFile(path.join(distDir, 'index.html'));

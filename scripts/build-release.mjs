@@ -95,12 +95,22 @@ const childEnv = {
   APIDACS_BUNDLE_ID: bundleId,
 };
 
-// 1. Ensure CLI bundle exists
-if (!fs.existsSync(cliBundle)) {
+const serverBundle = path.join(rootDir, 'dist-cli', 'server.cjs');
+const webDistDir = path.join(rootDir, 'dist');
+if (!fs.existsSync(cliBundle) || !fs.existsSync(serverBundle)) {
   const res = spawnSync(process.execPath, [path.join(rootDir, 'scripts', 'build-cli.mjs')], {
     cwd: rootDir,
     env: childEnv,
     stdio: 'inherit',
+  });
+  if (res.status !== 0) process.exit(res.status || 1);
+}
+if (!fs.existsSync(path.join(webDistDir, 'index.html'))) {
+  const res = spawnSync('npx', ['vite', 'build'], {
+    cwd: rootDir,
+    env: childEnv,
+    stdio: 'inherit',
+    shell: process.platform === 'win32',
   });
   if (res.status !== 0) process.exit(res.status || 1);
 }
@@ -127,6 +137,7 @@ Signing Profile: ${config.signingProfile}
 
 ## Included Executables & Launchers
 - \`dist-cli/apidacs.cjs\` — Single-file Node 22+ portable executable bundle
+- \`requirements.txt\` — Runtime prerequisites manifest (Node.js >= 22.5.0; no pip/venv required)
 - \`bin/apidacs\`, \`bin/integrity\` — POSIX launchers (macOS & Linux)
 - \`bin/apidacs.cmd\`, \`bin/apidacs.ps1\` — Windows launchers
 - OS Installers in \`installers/\` (automatically embed \`assets/icons/icon.{ico,icns,png}\` when present)
@@ -147,6 +158,23 @@ function addOptionalIcons(list) {
 
 const DETERMINISTIC_ZIP_DATE = new Date('2026-01-01T00:00:00.000Z');
 
+function collectDirEntries(dirPath, zipPrefix) {
+  const out = [];
+  if (!fs.existsSync(dirPath)) return out;
+  for (const entry of fs.readdirSync(dirPath, { withFileTypes: true })) {
+    const full = path.join(dirPath, entry.name);
+    const rel = `${zipPrefix}/${entry.name}`;
+    if (entry.isDirectory()) {
+      out.push(...collectDirEntries(full, rel));
+    } else if (entry.isFile()) {
+      out.push({ path: rel, content: fs.readFileSync(full) });
+    }
+  }
+  return out;
+}
+
+const webEntries = collectDirEntries(webDistDir, 'web');
+
 async function buildZipArchive(outFile, rootPrefix, relFiles, extraEntries = []) {
   const zip = new JSZip();
   for (const rel of relFiles) {
@@ -162,7 +190,7 @@ async function buildZipArchive(outFile, rootPrefix, relFiles, extraEntries = [])
       ...(isExec ? { unixPermissions: '755' } : {}),
     });
   }
-  for (const extra of extraEntries) {
+  for (const extra of [...extraEntries, ...webEntries]) {
     zip.file(`${rootPrefix}${extra.path}`, extra.content, {
       date: DETERMINISTIC_ZIP_DATE,
       ...(extra.exec ? { unixPermissions: '755' } : {}),
@@ -188,6 +216,8 @@ if (fs.existsSync(installerDir)) {
 // 3B. Linux Release Tarball (.tar.gz) or Zip
 const linuxFiles = [
   'dist-cli/apidacs.cjs',
+  'dist-cli/server.cjs',
+  'requirements.txt',
   'bin/apidacs',
   'bin/integrity',
   'installers/linux/install-linux.sh',
@@ -216,6 +246,9 @@ if (hasTar) {
         fs.chmodSync(dest, 0o755);
       }
     }
+    if (fs.existsSync(path.join(webDistDir, 'index.html'))) {
+      fs.cpSync(webDistDir, path.join(pkgRoot, 'web'), { recursive: true });
+    }
     fs.writeFileSync(path.join(pkgRoot, 'RELEASE.md'), releaseReadme, 'utf8');
     const tarOut = path.join(releaseDir, `apidacs-v${version}-linux-x64.tar.gz`);
     const tarTmp = `${tarOut}.tmp`;
@@ -232,6 +265,8 @@ if (hasTar) {
 // 3C. Windows Release Zip
 const winFiles = [
   'dist-cli/apidacs.cjs',
+  'dist-cli/server.cjs',
+  'requirements.txt',
   'bin/apidacs.cmd',
   'bin/apidacs.ps1',
   'bin/integrity.cmd',
@@ -256,6 +291,8 @@ await buildZipArchive(
 // 3D. macOS Release Archive (.tar.gz if tar available, plus .zip)
 const macFiles = [
   'dist-cli/apidacs.cjs',
+  'dist-cli/server.cjs',
+  'requirements.txt',
   'bin/apidacs',
   'bin/integrity',
   'installers/macos/install-macos.command',

@@ -29,6 +29,18 @@ mkdir -p "$STAGE_DIR/DEBIAN" \
 
 cp "$ROOT_DIR/dist-cli/apidacs.cjs" "$STAGE_DIR/usr/local/lib/apidacs/apidacs.cjs"
 chmod 755 "$STAGE_DIR/usr/local/lib/apidacs/apidacs.cjs"
+if [ -f "$ROOT_DIR/dist-cli/server.cjs" ]; then
+  cp "$ROOT_DIR/dist-cli/server.cjs" "$STAGE_DIR/usr/local/lib/apidacs/server.cjs"
+  chmod 755 "$STAGE_DIR/usr/local/lib/apidacs/server.cjs"
+fi
+if [ -d "$ROOT_DIR/dist" ] && [ -f "$ROOT_DIR/dist/index.html" ]; then
+  rm -rf "$STAGE_DIR/usr/local/lib/apidacs/web"
+  cp -R "$ROOT_DIR/dist" "$STAGE_DIR/usr/local/lib/apidacs/web"
+fi
+if [ -f "$ROOT_DIR/requirements.txt" ]; then
+  cp "$ROOT_DIR/requirements.txt" "$STAGE_DIR/usr/local/lib/apidacs/requirements.txt"
+  chmod 644 "$STAGE_DIR/usr/local/lib/apidacs/requirements.txt"
+fi
 
 NATIVE_BIN="$ROOT_DIR/dist-executables/apidacs-linux-$NODE_ARCH"
 if [ -f "$NATIVE_BIN" ]; then
@@ -62,11 +74,30 @@ Section: devel
 Priority: optional
 Architecture: $DEB_ARCH
 Installed-Size: $INSTALLED_KB
+Suggests: nodejs (>= 22.5.0)
 Maintainer: $PKG_MAINTAINER_NAME <$PKG_MAINTAINER_EMAIL>
 Description: Automated Project Integrity, Dependency Tracking & Finding Lifecycle System
  Cross-platform project integrity scanner, SQLite finding registry,
  AST data-flow analyzer, and compliance enforcement CLI (apidacs / integrity).
+ Requires Node.js >= 22.5.0 (see /usr/local/lib/apidacs/requirements.txt).
 EOF
+
+cat > "$STAGE_DIR/DEBIAN/postinst" <<'EOF'
+#!/usr/bin/env sh
+set -e
+if ! command -v node >/dev/null 2>&1; then
+  echo "APIDACS notice: Node.js >= 22.5.0 is required but 'node' was not found in PATH." >&2
+  echo "Install Node.js 22+ from https://nodejs.org/ or see /usr/local/lib/apidacs/requirements.txt" >&2
+else
+  NODE_OK="$(node -e 'const [maj,min]=process.versions.node.split(".").map(Number); process.stdout.write((maj>22||(maj===22&&min>=5))?"1":"0")' 2>/dev/null || echo 0)"
+  if [ "$NODE_OK" != "1" ]; then
+    echo "APIDACS notice: Found Node.js $(node -v 2>/dev/null || echo unknown), but >= 22.5.0 is required." >&2
+    echo "See /usr/local/lib/apidacs/requirements.txt for upgrade instructions." >&2
+  fi
+fi
+exit 0
+EOF
+chmod 755 "$STAGE_DIR/DEBIAN/postinst"
 
 DEB_OUT="$OUT_DIR/apidacs_${PKG_VERSION}_${DEB_ARCH}.deb"
 dpkg-deb -Zgzip --build --root-owner-group "$STAGE_DIR" "$DEB_OUT.tmp"

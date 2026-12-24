@@ -1,0 +1,29 @@
+# APIDACS v1.0.0 Runtime Requirements Manifest
+#
+# NOTE: APIDACS is a Node.js / TypeScript application. It has NO third-party
+# Python (pip) dependencies, so a Python virtual environment (venv) is NOT
+# required to run APIDACS itself.
+#
+# This file is intentionally valid for `pip install -r requirements.txt`
+# (no-op success) and ships inside every installer and release archive as
+# the canonical runtime prerequisite reference.
+#
+# Required Runtime (CLI & Desktop Launcher):
+#   - Node.js >= 22.5.0   (uses built-in `node:sqlite`)
+#     * Windows: winget install OpenJS.NodeJS.LTS   or https://nodejs.org/
+#     * macOS:   brew install node@22               or https://nodejs.org/
+#     * Linux:   https://nodejs.org/ (or NodeSource / nvm install 22)
+#   - No `npm install` is needed for the packaged CLI bundle (dist-cli/apidacs.cjs).
+#
+# Required Only When Building/Running the Web Dashboard From Source:
+#   - npm >= 10 (bundled with Node.js 22+)
+#   - Run: npm install && npm run build && npm run start
+#   - Dependencies are pinned in package.json (authoritative lock/manifest).
+#
+# Optional (Only for Scanning/Running Python Target Projects):
+#   - Python >= 3.10 (standard library only; no external pip packages)
+#   - If your scanned project has its own Python dependencies, isolate them
+#     inside that project's own virtual environment:
+#       python3 -m venv .venv
+#       source .venv/bin/activate   # Windows: .venv\Scripts\activate
+#       pip install -r requirements.txt
