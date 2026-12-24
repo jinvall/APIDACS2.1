@@ -1,8 +1,8 @@
 # Registry Health & Synchronization Status
 
-- **Database Path:** `/app/applet/.apidacs/registry.db`
-- **Last Scan ID:** `scan_c92897e2d97fe139`
+- **Database Path:** `/home/jason/APIDACS2.1/.apidacs/registry.db`
+- **Last Scan ID:** `scan_fda87d7efccf042c`
 - **Last Scan Status:** `COMPLETED`
-- **Files Inventoried:** 57
-- **Open Findings:** 39
-- **Stale Evidence Items:** 20
+- **Files Inventoried:** 60
+- **Open Findings:** 0
+- **Stale Evidence Items:** 0

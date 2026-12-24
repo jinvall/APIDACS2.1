@@ -82,10 +82,10 @@ import {
 const PORT = Number(process.env.PORT || 3000);
 function resolveBindHost(): string {
   const raw = (process.env.APIDACS_HOST || process.env.HOST || '').trim();
-  if (!raw) return '0.0.0.0';
+  if (!raw) return '127.0.0.1';
   if (raw === 'localhost' || net.isIP(raw) !== 0) return raw;
-  console.warn('[APIDACS] Ignoring invalid bind HOST (not an IP address or localhost); falling back to 0.0.0.0');
-  return '0.0.0.0';
+  console.warn('[APIDACS] Ignoring invalid bind HOST (not an IP address or localhost); falling back to 127.0.0.1');
+  return '127.0.0.1';
 }
 const HOST = resolveBindHost();
 const WORKSPACE_ROOT = process.cwd();

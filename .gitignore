@@ -14,6 +14,7 @@ coverage/
 .apidacs/registry.db*
 .apidacs/registry.sqlite*
 .apidacs/security.db*
+.apidacs/billing.db*
 .apidacs/workspaces.json
 .apidacs/demo-workspace/
 .apidacs/imported-workspaces/
