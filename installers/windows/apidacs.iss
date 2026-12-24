@@ -39,7 +39,8 @@ Source: "..\..\assets\icons\icon.ico"; DestDir: "{app}"; Flags: ignoreversion
 #endif
 
 [Icons]
-Name: "{group}\APIDACS Local Console"; Filename: "{app}\bin\{#MyAppExeName}"; Parameters: "serve --port 3400"
+Name: "{group}\APIDACS Local Console"; Filename: "{app}\bin\{#MyAppExeName}"; Parameters: "serve --port 3400"; IconFilename: "{app}\icon.ico"
+Name: "{autodesktop}\APIDACS Workbench"; Filename: "{app}\bin\{#MyAppExeName}"; Parameters: "serve --port 3400"; IconFilename: "{app}\icon.ico"
 Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
 
 [Registry]

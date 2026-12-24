@@ -3,10 +3,8 @@
   <Package Name="APIDACS" Version="1.0.0" Manufacturer="APIDACS" UpgradeCode="6F12D9E4-3F9A-4B27-A612-8D9C5A41F210" Scope="perUser">
     <MajorUpgrade DowngradeErrorMessage="A newer version of APIDACS is already installed." />
     <MediaTemplate EmbedCab="yes" />
-    <!-- Uncomment when assets/icons/icon.ico is added:
     <Icon Id="AppIcon.ico" SourceFile="..\..\assets\icons\icon.ico" />
     <Property Id="ARPPRODUCTICON" Value="AppIcon.ico" />
-    -->
     <StandardDirectory Id="LocalAppDataFolder">
       <Directory Id="ProgramsFolder" Name="Programs">
         <Directory Id="INSTALLFOLDER" Name="APIDACS">

@@ -1,4 +1,4 @@
-import { Download, Hammer, ImagePlus, Package, Terminal } from 'lucide-react';
+import { Download, Hammer, Package, Terminal } from 'lucide-react';
 import { useState } from 'react';
 import { OverviewPayload } from '../types/apidacs';
 
@@ -146,14 +146,18 @@ export function ExecutablesView({ artifacts, onRefresh }: ExecutablesViewProps) 
 
       {/* Application Icon Drop-In Slot */}
       <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6">
-        <div className="flex items-start gap-3">
-          <ImagePlus className="w-5 h-5 text-slate-600 dark:text-slate-400 shrink-0 mt-0.5" />
+        <div className="flex items-start gap-4">
+          <img
+            src="/assets/aistudio/APIDACS_3ad2fd4b.png"
+            alt="APIDACS desktop launch icon"
+            className="w-16 h-16 rounded-full object-contain shrink-0 bg-slate-950/5 dark:bg-slate-950/60"
+          />
           <div className="space-y-2 flex-1">
             <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">
-              Application Icon Slot (Ready for Custom Icons)
+              Desktop Launch Icon {installers.iconsPresent.windowsIco && installers.iconsPresent.macosIcns && installers.iconsPresent.linuxPng ? '(Active)' : '(Ready for Custom Icons)'}
             </h3>
             <p className="text-sm text-slate-600 dark:text-slate-400">
-              All installer builders succeed cleanly without icons and will automatically embed your icons as soon as you place them into <span className="font-mono text-xs text-slate-900 dark:text-slate-100">assets/icons/</span> and re-run <span className="font-mono text-xs text-slate-900 dark:text-slate-100">npm run build:pkg</span>.
+              Embedded into Windows shortcuts/installers, macOS <span className="font-mono text-xs text-slate-900 dark:text-slate-100">APIDACS.app</span>, Linux desktop entries, and the web favicon from <span className="font-mono text-xs text-slate-900 dark:text-slate-100">assets/icons/</span>.
             </p>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 text-xs">
               <div className="border border-slate-200 dark:border-slate-800 rounded-md p-3 bg-slate-50 dark:bg-slate-800/60">

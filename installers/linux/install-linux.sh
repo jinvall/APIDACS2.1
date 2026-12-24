@@ -43,6 +43,10 @@ chmod 755 "$BIN_DIR/apidacs" "$BIN_DIR/integrity"
 
 if [ -f "$PKG_ROOT/installers/linux/apidacs.desktop" ]; then
   cp "$PKG_ROOT/installers/linux/apidacs.desktop" "$APPS_DIR/apidacs.desktop"
+  if [ "$(id -u)" -ne 0 ] && [ -d "$HOME/Desktop" ]; then
+    cp "$PKG_ROOT/installers/linux/apidacs.desktop" "$HOME/Desktop/apidacs.desktop"
+    chmod +x "$HOME/Desktop/apidacs.desktop"
+  fi
 fi
 if [ -f "$PKG_ROOT/assets/icons/icon.png" ]; then
   cp "$PKG_ROOT/assets/icons/icon.png" "$ICON_DIR/apidacs.png"

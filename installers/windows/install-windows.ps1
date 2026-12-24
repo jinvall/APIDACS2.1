@@ -56,17 +56,24 @@ if (-not $NoPath) {
   }
 }
 
-# Create Start Menu Shortcut (with optional icon.ico when added)
+# Create Start Menu & Desktop Shortcuts (with icon.ico)
 $StartMenuDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\APIDACS"
 New-Item -ItemType Directory -Force -Path $StartMenuDir | Out-Null
 $WshShell = New-Object -ComObject WScript.Shell
-$Shortcut = $WshShell.CreateShortcut((Join-Path $StartMenuDir "APIDACS Workbench.lnk"))
-$Shortcut.TargetPath = "powershell.exe"
-$Shortcut.Arguments = "-NoExit -Command `"& '$BinDir\apidacs.ps1' serve --port 3400`""
-$Shortcut.WorkingDirectory = $HOME
-if ($IconDest -and (Test-Path $IconDest)) {
-  $Shortcut.IconLocation = $IconDest
+$DesktopDir = [Environment]::GetFolderPath("Desktop")
+foreach ($ShortcutPath in @(
+  (Join-Path $StartMenuDir "APIDACS Workbench.lnk"),
+  (Join-Path $DesktopDir "APIDACS Workbench.lnk")
+)) {
+  if (-not $ShortcutPath) { continue }
+  $Shortcut = $WshShell.CreateShortcut($ShortcutPath)
+  $Shortcut.TargetPath = "powershell.exe"
+  $Shortcut.Arguments = "-NoExit -Command `"& '$BinDir\apidacs.ps1' serve --port 3400`""
+  $Shortcut.WorkingDirectory = $HOME
+  if ($IconDest -and (Test-Path $IconDest)) {
+    $Shortcut.IconLocation = $IconDest
+  }
+  $Shortcut.Save()
 }
-$Shortcut.Save()
 
 Write-Host "APIDACS installed successfully. Open a new terminal and run: apidacs --help" -ForegroundColor Green

@@ -288,11 +288,18 @@ export default function App() {
     <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       {/* Left Sidebar Navigation */}
       <aside className="w-64 shrink-0 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col">
-        <div className="h-16 px-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-          <span className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 font-display whitespace-nowrap">
-            APIDACS
-          </span>
-          <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+        <div className="h-16 px-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <img
+              src="/assets/aistudio/APIDACS_3ad2fd4b.png"
+              alt="APIDACS launch icon"
+              className="w-8 h-8 rounded-full object-contain shrink-0"
+            />
+            <span className="text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 font-display whitespace-nowrap">
+              APIDACS
+            </span>
+          </div>
+          <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
             v{overview?.artifacts.releasePackages.version || '1.0.0'}
           </span>
         </div>

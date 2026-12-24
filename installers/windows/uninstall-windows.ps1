@@ -13,6 +13,10 @@ $StartMenuDir = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\AP
 if (Test-Path $StartMenuDir) {
   Remove-Item -Recurse -Force $StartMenuDir
 }
+$DesktopShortcut = Join-Path ([Environment]::GetFolderPath("Desktop")) "APIDACS Workbench.lnk"
+if ($DesktopShortcut -and (Test-Path $DesktopShortcut)) {
+  Remove-Item -Force $DesktopShortcut
+}
 if (Test-Path $InstallDir) {
   Remove-Item -Recurse -Force $InstallDir
 }
