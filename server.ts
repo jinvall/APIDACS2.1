@@ -383,6 +383,20 @@ async function startServer(): Promise<void> {
           entitlements,
         });
 
+        const hasVendoredApidacsDir =
+          ws.id !== 'workspace' && fs.existsSync(path.join(root, 'APIDACS'));
+        let vendoredApidacsOnly = false;
+        if (hasVendoredApidacsDir) {
+          const allTrackedFiles = reg.db
+            .prepare('SELECT path FROM source_files WHERE project_id = ?')
+            .all(project.id) as Array<{ path: string }>;
+          const codeFiles = allTrackedFiles.filter((f) =>
+            /\.(ts|tsx|js|jsx|mjs|cjs|py|kt|kts|java|go|rs|rb|php|cs|c|cpp|h|swift)$/i.test(f.path),
+          );
+          vendoredApidacsOnly =
+            codeFiles.length > 0 && codeFiles.every((f) => /^APIDACS\//i.test(f.path));
+        }
+
         return {
           activeTarget: ws.id,
           activeWorkspace: ws,
@@ -397,6 +411,10 @@ async function startServer(): Promise<void> {
           artifacts,
           recommendations,
           entitlements,
+          workspaceHints: {
+            hasVendoredApidacsDir,
+            vendoredApidacsOnly,
+          },
         };
       });
       res.json(payload);
@@ -473,7 +491,7 @@ async function startServer(): Promise<void> {
     }
   });
 
-  app.post('/api/workspaces/import-path', (req, res) => {
+  app.post('/api/workspaces/import-path', requireLevel3('IMPORT_HOST_PATH'), (req, res) => {
     try {
       const targetPath = typeof req.body?.targetPath === 'string' ? req.body.targetPath : '';
       const name = typeof req.body?.name === 'string' ? req.body.name : undefined;
@@ -536,7 +554,7 @@ async function startServer(): Promise<void> {
     }
   });
 
-  app.post('/api/workspaces/import-git', (req, res) => {
+  app.post('/api/workspaces/import-git', requireLevel3('IMPORT_GIT_REPO'), (req, res) => {
     try {
       const repoUrl = typeof req.body?.repoUrl === 'string' ? req.body.repoUrl : '';
       const name = typeof req.body?.name === 'string' ? req.body.name : undefined;
@@ -1533,7 +1551,7 @@ async function startServer(): Promise<void> {
     res.json(getCrossPlatformArtifactsInfo(WORKSPACE_ROOT));
   });
 
-  app.post('/api/package/build', (_req, res) => {
+  app.post('/api/package/build', requireLevel3('BUILD_CLI_PACKAGE'), (_req, res) => {
     const built = buildCliBundleSync(WORKSPACE_ROOT);
     if (!built.ok) {
       res.status(500).json({ error: built.error });
@@ -1553,7 +1571,7 @@ async function startServer(): Promise<void> {
     }
   });
 
-  app.post('/api/installer/build', (_req, res) => {
+  app.post('/api/installer/build', requireLevel3('BUILD_INSTALLERS'), (_req, res) => {
     const out = buildInstallersSync(WORKSPACE_ROOT);
     if (!out.ok) {
       res.status(500).json({ error: out.error });
@@ -1590,7 +1608,7 @@ async function startServer(): Promise<void> {
     res.sendFile(target);
   });
 
-  app.post('/api/release/build', (_req, res) => {
+  app.post('/api/release/build', requireLevel3('BUILD_RELEASE'), (_req, res) => {
     const out = buildReleasePackagesSync(WORKSPACE_ROOT);
     if (!out.ok) {
       res.status(500).json({ error: out.error });

@@ -605,7 +605,13 @@ export default function App() {
               )}
               {section === 'acceptance' && <AcceptanceView />}
               {section === 'executables' && (
-                <ExecutablesView artifacts={overview.artifacts} onRefresh={loadData} />
+                <ExecutablesView
+                  artifacts={overview.artifacts}
+                  level3Token={level3Token}
+                  level3Unlocked={level3Unlocked}
+                  onRequestLevel3Unlock={openSecurityGate}
+                  onRefresh={loadData}
+                />
               )}
               {section === 'chat' && (
                 <ChatView activeWorkspace={overview.activeWorkspace} />

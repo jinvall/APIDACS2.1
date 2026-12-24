@@ -144,6 +144,10 @@ export interface OverviewPayload {
   };
   recommendations?: ProjectRecommendationsPayload;
   entitlements?: EntitlementStatusPayload;
+  workspaceHints?: {
+    hasVendoredApidacsDir: boolean;
+    vendoredApidacsOnly: boolean;
+  };
 }
 
 export type SigningProfile =

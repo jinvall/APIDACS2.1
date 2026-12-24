@@ -227,6 +227,37 @@ export function OverviewView({
 
   return (
     <div className="space-y-8">
+      {overview.workspaceHints?.vendoredApidacsOnly && (
+        <section className="bg-amber-50 dark:bg-amber-950/30 border border-amber-300 dark:border-amber-800/80 rounded-lg p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div className="flex items-start gap-3 min-w-0">
+            <AlertTriangle className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
+            <div className="space-y-1">
+              <h2 className="text-sm font-semibold text-amber-900 dark:text-amber-200">
+                Only vendored APIDACS/ files detected in &ldquo;{activeWorkspace.name}&rdquo;
+              </h2>
+              <p className="text-xs text-amber-800 dark:text-amber-300/90 leading-relaxed max-w-2xl">
+                This workspace contains no app source files outside <span className="font-mono">APIDACS/</span>. Re-import the full repository to scan your application code, and add <span className="font-mono">APIDACS</span> to Excluded Patterns in Scan Config so APIDACS skips its own vendored toolkit.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => onNavigate('config')}
+              className="px-3 py-1.5 text-xs font-medium rounded-md border border-amber-400 dark:border-amber-700 text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40 whitespace-nowrap"
+            >
+              Exclude APIDACS/
+            </button>
+            <button
+              type="button"
+              onClick={() => onNavigate('workspaces')}
+              className="px-3 py-1.5 text-xs font-medium rounded-md bg-amber-700 dark:bg-amber-500 text-white dark:text-slate-950 hover:bg-amber-800 dark:hover:bg-amber-400 whitespace-nowrap"
+            >
+              Re-import Repo
+            </button>
+          </div>
+        </section>
+      )}
       {/* Suggested Next Move & Ranked Action Plan */}
       {recommendations && (
         <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-6 space-y-5">

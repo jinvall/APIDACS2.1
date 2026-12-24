@@ -202,13 +202,20 @@ export function WorkspacesView({
   }
 
   async function handleImportHostPath(targetPath: string, mode: 'link' | 'copy', customName?: string) {
+    if (!level3Token || !level3Unlocked) {
+      onRequestLevel3Unlock('Unlock Level 3 authorization to import a host directory.');
+      return;
+    }
     setErrorMsg(null);
     setStatusMsg(null);
     setBusyMsg(mode === 'copy' ? 'Copying project into workspace and running initial scan...' : 'Linking target path and scanning...');
     try {
       const res = await fetch('/api/workspaces/import-path', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${level3Token}`,
+        },
         body: JSON.stringify({
           targetPath,
           name: customName,
@@ -217,6 +224,10 @@ export function WorkspacesView({
         }),
       });
       const data = await res.json();
+      if (res.status === 403) {
+        onRequestLevel3Unlock(data.error || 'Unlock Level 3 authorization to import a host directory.');
+        return;
+      }
       if (!res.ok) throw new Error(data.error || 'Failed to import path');
       setStatusMsg(
         `Workspace "${data.workspace.name}" activated${data.scanSummary ? ` (${data.scanSummary.filesScanned} files scanned, ${data.scanSummary.observationsCount} diagnostics)` : ''}.`,
@@ -231,13 +242,20 @@ export function WorkspacesView({
 
   async function handleImportGitRepo() {
     if (!gitUrl.trim()) return;
+    if (!level3Token || !level3Unlocked) {
+      onRequestLevel3Unlock('Unlock Level 3 authorization to clone an external Git repository.');
+      return;
+    }
     setErrorMsg(null);
     setStatusMsg(null);
     setBusyMsg('Cloning HTTPS repository and running initial scan...');
     try {
       const res = await fetch('/api/workspaces/import-git', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${level3Token}`,
+        },
         body: JSON.stringify({
           repoUrl: gitUrl.trim(),
           name: gitName.trim() || undefined,
@@ -245,6 +263,10 @@ export function WorkspacesView({
         }),
       });
       const data = await res.json();
+      if (res.status === 403) {
+        onRequestLevel3Unlock(data.error || 'Unlock Level 3 authorization to clone an external Git repository.');
+        return;
+      }
       if (!res.ok) throw new Error(data.error || 'Repository import failed');
       setGitUrl('');
       setGitName('');

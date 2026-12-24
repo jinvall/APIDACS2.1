@@ -479,7 +479,24 @@ export function ScanConfigView({
           </div>
 
           <div className="space-y-2">
-            <div className="text-xs font-medium text-slate-700 dark:text-slate-300">Excluded Folders &amp; Glob Patterns</div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="text-xs font-medium text-slate-700 dark:text-slate-300">Excluded Folders &amp; Glob Patterns</div>
+              {!config.excludedPatterns.includes('APIDACS') && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setConfig({
+                      ...config,
+                      presetId: 'custom',
+                      excludedPatterns: [...config.excludedPatterns, 'APIDACS'],
+                    })
+                  }
+                  className="text-[11px] font-mono text-sky-700 dark:text-sky-400 hover:underline whitespace-nowrap"
+                >
+                  + Exclude vendored APIDACS/
+                </button>
+              )}
+            </div>
             <div className="flex gap-2">
               <input
                 type="text"

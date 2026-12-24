@@ -4,6 +4,9 @@ import { OverviewPayload } from '../types/apidacs';
 
 interface ExecutablesViewProps {
   artifacts: OverviewPayload['artifacts'];
+  level3Token?: string | null;
+  level3Unlocked?: boolean;
+  onRequestLevel3Unlock?: (notice?: string) => void;
   onRefresh: () => Promise<void>;
 }
 
@@ -20,17 +23,34 @@ const CLI_REFERENCE = [
   { group: 'Local Daemon', cmd: 'apidacs serve --port 3400 --project <dir>', desc: 'Run standalone local HTTP status & compliance server' },
 ];
 
-export function ExecutablesView({ artifacts, onRefresh }: ExecutablesViewProps) {
+export function ExecutablesView({
+  artifacts,
+  level3Token,
+  level3Unlocked,
+  onRequestLevel3Unlock,
+  onRefresh,
+}: ExecutablesViewProps) {
   const [building, setBuilding] = useState(false);
   const [buildingPkg, setBuildingPkg] = useState(false);
   const [buildMsg, setBuildMsg] = useState<string | null>(null);
 
   async function handleRebuildCli() {
+    if (!level3Token || !level3Unlocked) {
+      onRequestLevel3Unlock?.('Unlock Level 3 authorization to rebuild the CLI bundle.');
+      return;
+    }
     setBuilding(true);
     setBuildMsg(null);
     try {
-      const res = await fetch('/api/package/build', { method: 'POST' });
+      const res = await fetch('/api/package/build', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${level3Token}` },
+      });
       const data = await res.json();
+      if (res.status === 403) {
+        onRequestLevel3Unlock?.(data.error || 'Unlock Level 3 authorization to rebuild the CLI bundle.');
+        return;
+      }
       if (!res.ok) {
         setBuildMsg(`Build failed: ${data.error}`);
       } else {
@@ -45,11 +65,22 @@ export function ExecutablesView({ artifacts, onRefresh }: ExecutablesViewProps) 
   }
 
   async function handleBuildInstallers() {
+    if (!level3Token || !level3Unlocked) {
+      onRequestLevel3Unlock?.('Unlock Level 3 authorization to build install packages.');
+      return;
+    }
     setBuildingPkg(true);
     setBuildMsg(null);
     try {
-      const res = await fetch('/api/installer/build', { method: 'POST' });
+      const res = await fetch('/api/installer/build', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${level3Token}` },
+      });
       const data = await res.json();
+      if (res.status === 403) {
+        onRequestLevel3Unlock?.(data.error || 'Unlock Level 3 authorization to build install packages.');
+        return;
+      }
       if (!res.ok) {
         setBuildMsg(`Installer build failed: ${data.error}`);
       } else {

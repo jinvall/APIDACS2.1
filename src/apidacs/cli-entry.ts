@@ -1,4 +1,4 @@
-#!/usr/bin/env node
+#!/usr/bin/env -S node --no-warnings
 import { runCli } from './cli.js';
 
 runCli(process.argv.slice(2))

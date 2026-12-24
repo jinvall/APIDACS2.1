@@ -403,6 +403,7 @@ export function analyzeProject(
       /\.(test|spec)\.(ts|tsx|js|jsx|mjs|cjs|py)$/i.test(relPath) ||
       relPath.includes('__tests__/') ||
       /(^|\/)tests?\//i.test(relPath) ||
+      /(^|\/)(?:[\w-]+-)?selftest\.(ts|tsx|js|jsx|py)$/i.test(relPath) ||
       /^test_.*\.py$/i.test(baseName) ||
       /.*_test\.py$/i.test(baseName) ||
       baseName.toLowerCase() === 'conftest.py';
@@ -471,34 +472,64 @@ export function analyzeProject(
       }
     };
 
-    const emitSuppressionDiagnostic = (token: string, lineNum: number, colNum: number, snippet: string): void => {
+    const emitSuppressionDiagnostic = (
+      token: string,
+      lineNum: number,
+      colNum: number,
+      snippet: string,
+      options?: { ruleCode?: string | null; hasJustification?: boolean },
+    ): void => {
+      const ruleCode = options?.ruleCode?.trim() || null;
+      const displayToken = ruleCode ? `${token} (${ruleCode})` : token;
+      const hasJustification = Boolean(options?.hasJustification);
+      const isTargetedJustified = Boolean(ruleCode && hasJustification);
       diagnostics.push({
         analyzerId: 'apidacs-ast',
         analyzerVersion: '1.0.0',
         ruleId: 'DIAGNOSTIC_SUPPRESSION',
         category: 'suppression',
-        message: `Diagnostic suppression directive "${token}" detected; requires documented justification or removal.`,
+        message: isTargetedJustified
+          ? `Targeted suppression "${displayToken}" has inline justification; verify it remains necessary.`
+          : `Diagnostic suppression directive "${displayToken}" detected; requires documented justification or removal.`,
         filePath: fileRec.path,
-        symbol: token,
+        symbol: ruleCode ? `${token.replace(/\s+/g, ' ').trim()}: ${ruleCode}` : token,
         line: lineNum,
         column: colNum,
-        severity: Severity.MEDIUM,
+        severity: isTargetedJustified ? Severity.LOW : Severity.MEDIUM,
         blocking: false,
-        fingerprint: stableId('fp', projectId, 'DIAGNOSTIC_SUPPRESSION', fileRec.path, token),
-        structuralKey: `${fileRec.path}::suppression::${token}`,
-        payload: { directive: token, lineText: snippet.trim() },
+        fingerprint: stableId('fp', projectId, 'DIAGNOSTIC_SUPPRESSION', fileRec.path, token, ruleCode || '', String(lineNum)),
+        structuralKey: `${fileRec.path}::suppression::${token}::${ruleCode || 'blanket'}::${lineNum}`,
+        payload: {
+          directive: token,
+          ruleCode,
+          hasJustification,
+          lineText: snippet.trim(),
+        },
       });
     };
 
     if (lang === 'python') {
       const stripped = stripPythonStringsAndComments(content);
       pythonCodeLinesByFile.set(fileRec.path, stripped.codeLines);
+      if (!fileAdjacency.has(fileRec.path)) fileAdjacency.set(fileRec.path, new Set());
       // Only inspect genuine Python comment segments (never inside triple-quoted strings) for suppression directives
       if (cfg.analyzers.suppressions) {
         for (const comment of stripped.comments) {
-          const match = comment.text.match(/(#\s*type:\s*ignore|#\s*noqa)/i);
+          const match = comment.text.match(
+            /(#\s*type:\s*ignore)(?:\s*\[([^\]]+)\])?|(#\s*noqa)(?:\s*:\s*([A-Za-z0-9_,\s-]+))?/i,
+          );
           if (match) {
-            emitSuppressionDiagnostic(match[1], comment.line, comment.column, comment.text);
+            const token = match[1] || match[3];
+            const rawCodes = (match[2] || match[4] || '').trim();
+            // Stop rule code list before inline justification markers (`--`, `—`, `#`, etc.)
+            const ruleCode = rawCodes ? rawCodes.split(/\s+(?:--|—|-|because|reason:)\s*/i)[0].trim() : null;
+            const afterMatch = comment.text.slice((match.index ?? 0) + match[0].length);
+            const hasJustification =
+              /(?:--|—|because|reason:)/i.test(comment.text) || afterMatch.trim().length >= 8;
+            emitSuppressionDiagnostic(token, comment.line, comment.column, comment.text, {
+              ruleCode: ruleCode || null,
+              hasJustification,
+            });
           }
         }
       }
@@ -512,9 +543,11 @@ export function analyzeProject(
           variables,
           functions,
           types,
+          edges,
           diagnostics,
           tests,
           allRelPaths,
+          fileAdjacency,
           importedSymbolsByTargetFile,
           recordCallSite,
           testCoveredSymbolsGlobal,
@@ -580,9 +613,17 @@ export function analyzeProject(
         const baseCol = (rawComment.loc?.start.column ?? 0) + 1;
         const commentLines = rawComment.value.split(/\r?\n/);
         commentLines.forEach((cLine, offset) => {
-          const match = cLine.match(/^\s*\*?\s*(@ts-ignore|@ts-nocheck|eslint-disable[^\s*]*)\b/i);
+          const match = cLine.match(/^\s*\*?\s*(@ts-ignore|@ts-nocheck|eslint-disable[^\s*]*)(.*)$/i);
           if (match) {
-            emitSuppressionDiagnostic(match[1], baseLine + offset, offset === 0 ? baseCol : 1, cLine);
+            const token = match[1];
+            const trailing = (match[2] || '').trim();
+            const isEslint = /^eslint-disable/i.test(token);
+            const rulePart = isEslint ? trailing.split(/\s+(?:--|—)\s*/)[0].trim() : '';
+            const hasJustification = /(?:--|—|because|reason:)/i.test(trailing);
+            emitSuppressionDiagnostic(token, baseLine + offset, offset === 0 ? baseCol : 1, cLine, {
+              ruleCode: rulePart || null,
+              hasJustification,
+            });
           }
         });
       }
@@ -620,12 +661,19 @@ export function analyzeProject(
           const targetId = targetFile ? stableId('file', projectId, targetFile) : stableId('pkg', projectId, spec);
           const targetLabel = targetFile || spec;
 
+          const specifiers = (node.specifiers as AstNode[] | undefined) || [];
+          const isTypeOnlyImport =
+            node.importKind === 'type' ||
+            (specifiers.length > 0 && specifiers.every((sp) => sp.importKind === 'type'));
+
           if (targetFile) {
-            fileAdjacency.get(fileRec.path)?.add(targetFile);
+            // Only runtime imports participate in circular module dependency detection.
+            if (!isTypeOnlyImport) {
+              fileAdjacency.get(fileRec.path)?.add(targetFile);
+            }
             if (!importedSymbolsByTargetFile.has(targetFile)) {
               importedSymbolsByTargetFile.set(targetFile, new Set());
             }
-            const specifiers = (node.specifiers as AstNode[] | undefined) || [];
             for (const sp of specifiers) {
               const imported = sp.imported as AstNode | undefined;
               if (imported && typeof imported.name === 'string') {
@@ -649,7 +697,7 @@ export function analyzeProject(
             filePath: fileRec.path,
             line,
             confidence: RelationshipConfidence.CONFIRMED,
-            discoveryMethod: 'babel-ast-import',
+            discoveryMethod: isTypeOnlyImport ? 'babel-ast-type-import' : 'babel-ast-import',
             lastVerifiedAt: now,
           });
         }
@@ -1149,6 +1197,52 @@ export function analyzeProject(
               structuralKey: `${fileRec.path}::test::${testTitle}`,
               payload: { isSkipped, isEmpty, assertionCount, usesMocks },
             });
+          }
+        }
+        // Recognize custom self-test harness entries:
+        //   testCase('TC-01', 'title', 'category', () => { ... })
+        //   run('REM-01', 'title', () => { ... })
+        const isCustomTestCase =
+          cName === 'testCase' && args.length >= 4 && args[0]?.type === 'StringLiteral';
+        const isCustomRunCase =
+          cName === 'run' &&
+          args.length >= 3 &&
+          args[0]?.type === 'StringLiteral' &&
+          /^(?:TC|REM)-\d+/.test(String(args[0].value)) &&
+          (args[2]?.type === 'ArrowFunctionExpression' || args[2]?.type === 'FunctionExpression');
+        if (isCustomTestCase || isCustomRunCase) {
+          const testId = String(args[0].value);
+          const testDesc = args[1]?.type === 'StringLiteral' ? String(args[1].value) : testId;
+          const testTitle = `${testId}: ${testDesc}`;
+          const categoryLabel =
+            isCustomTestCase && args[2]?.type === 'StringLiteral' ? String(args[2].value) : 'SELFTEST';
+          const fnArg = isCustomTestCase ? args[3] : args[2];
+          let assertionCount = 0;
+          const covered: string[] = [];
+          walkAst(fnArg, (inner) => {
+            if (inner.type === 'ThrowStatement') assertionCount += 1;
+            if (inner.type === 'CallExpression') {
+              const cn = getCalleeName(inner.callee as AstNode);
+              if (cn && /^(expect|assert|assert\.)/i.test(cn)) assertionCount += 1;
+              if (cn && !/^(expect|assert|testCase|run)/i.test(cn)) covered.push(cn);
+            }
+          });
+          tests.push({
+            id: stableId('tst', projectId, fileRec.path, testId, String(line)),
+            name: testTitle,
+            filePath: fileRec.path,
+            line,
+            category: categoryLabel,
+            isSkipped: false,
+            isEmpty: false,
+            usesMocks: false,
+            assertionCount,
+            coveredSymbols: Array.from(new Set(covered)),
+            lastVerifiedAt: now,
+          });
+          for (const sym of covered) {
+            if (!testCoveredSymbolsGlobal.has(sym)) testCoveredSymbolsGlobal.set(sym, []);
+            testCoveredSymbolsGlobal.get(sym)?.push(testTitle);
           }
         }
       }
@@ -1937,9 +2031,11 @@ function analyzePythonFile(
   variables: VariableRecord[],
   functions: FunctionRecord[],
   types: TypeRecord[],
+  edges: DependencyEdge[],
   diagnostics: RawDiagnostic[],
   tests: TestRecord[],
   allRelPaths: Set<string>,
+  fileAdjacency: Map<string, Set<string>>,
   importedSymbolsByTargetFile: Map<string, Set<string>>,
   recordCallSite: (rawName: string | null | undefined, locLine: number) => void,
   testCoveredSymbolsGlobal: Map<string, string[]>,
@@ -1960,9 +2056,33 @@ function analyzePythonFile(
   // Track multi-line `from ... import (...)` blocks
   let activeFromModule: string | null = null;
   let activeImportBuffer = '';
+  let activeImportLine = 1;
 
-  const recordFromImports = (moduleSpec: string, namesClause: string): void => {
+  const recordPythonImportEdge = (targetFile: string | null, rawSpec: string, lineNum: number): void => {
+    const targetId = targetFile ? stableId('file', projectId, targetFile) : stableId('pkg', projectId, rawSpec);
+    const targetLabel = targetFile || rawSpec;
+    if (targetFile && targetFile !== fileRec.path) {
+      fileAdjacency.get(fileRec.path)?.add(targetFile);
+    }
+    edges.push({
+      id: stableId('edge_py', projectId, fileRec.path, targetLabel, String(lineNum)),
+      projectId,
+      sourceId: fileRec.id,
+      sourceLabel: fileRec.path,
+      targetId,
+      targetLabel,
+      edgeType: 'FILE_IMPORT',
+      filePath: fileRec.path,
+      line: lineNum,
+      confidence: targetFile ? RelationshipConfidence.CONFIRMED : RelationshipConfidence.INFERRED,
+      discoveryMethod: 'python-import',
+      lastVerifiedAt: now,
+    });
+  };
+
+  const recordFromImports = (moduleSpec: string, namesClause: string, lineNum: number): void => {
     const targetFile = resolvePythonImportTarget(fileRec.path, moduleSpec, allRelPaths);
+    recordPythonImportEdge(targetFile, moduleSpec, lineNum);
     if (!targetFile) return;
     let symSet = importedSymbolsByTargetFile.get(targetFile);
     if (!symSet) {
@@ -1993,7 +2113,7 @@ function analyzePythonFile(
       activeImportBuffer += ` ${trimmed}`;
       if (trimmed.includes(')')) {
         const closingIdx = activeImportBuffer.indexOf(')');
-        recordFromImports(activeFromModule, activeImportBuffer.slice(0, closingIdx));
+        recordFromImports(activeFromModule, activeImportBuffer.slice(0, closingIdx), activeImportLine);
         activeFromModule = null;
         activeImportBuffer = '';
       }
@@ -2020,15 +2140,26 @@ function analyzePythonFile(
       if (rest.startsWith('(') && !rest.includes(')')) {
         activeFromModule = modSpec;
         activeImportBuffer = rest.slice(1);
+        activeImportLine = line;
       } else {
         const cleaned = rest.replace(/^\(/, '').replace(/\)$/, '');
-        recordFromImports(modSpec, cleaned);
+        recordFromImports(modSpec, cleaned, line);
       }
       return;
     }
 
-    if (/^import\s+/.test(trimmed)) {
+    const importMatch = trimmed.match(/^import\s+(.+)$/);
+    if (importMatch) {
       pendingDecorators = [];
+      for (const rawPart of importMatch[1].split(',')) {
+        const modSpec = rawPart.trim().split(/\s+as\s+/)[0].trim();
+        if (modSpec) {
+          const targetFile = resolvePythonImportTarget(fileRec.path, modSpec, allRelPaths);
+          if (targetFile) {
+            recordPythonImportEdge(targetFile, modSpec, line);
+          }
+        }
+      }
       return;
     }
 

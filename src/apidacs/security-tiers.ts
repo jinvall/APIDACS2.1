@@ -482,7 +482,3 @@ export class SecurityTierManager {
     };
   }
 }
-
-export function getSecurityDbExists(workspaceRoot: string): boolean {
-  return fs.existsSync(path.join(path.resolve(workspaceRoot), '.apidacs', 'security.db'));
-}
