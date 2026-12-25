@@ -1,11 +1,27 @@
 @echo off
-setlocal
+:: APIDACS One-Click Windows Installer
+:: Double-click this file. It launches the PowerShell installer with bypassed execution policy.
+setlocal enabledelayedexpansion
+
+echo.
+echo ============================================
+echo   APIDACS v1.0.0 - One-Click Installer
+echo ============================================
+echo.
+
+:: Locate the script directory
 set "SCRIPT_DIR=%~dp0"
-powershell -NoProfile -ExecutionPolicy Bypass -File "%SCRIPT_DIR%install-windows.ps1" %*
-if %ERRORLEVEL% NEQ 0 (
-  echo Installation failed with exit code %ERRORLEVEL%.
+
+:: Launch PowerShell installer
+powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "& '%SCRIPT_DIR%install-windows.ps1'"
+
+if ERRORLEVEL 1 (
+  echo.
+  echo Installation encountered an error. See messages above.
   pause
-  exit /b %ERRORLEVEL%
+  exit /b 1
 )
-echo Installation complete.
-pause
+
+echo.
+echo Done. Press any key to exit.
+pause >nul
