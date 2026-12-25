@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""APIDACS v2.1 Windows Installer — actually installs and launches APIDACS.
+"""APIDACS v2.1 Windows Installer — installs and launches APIDACS.
 
-Run:  python installers/windows/install.py
+Run:  python installers/windows/install.py   (or double-click install-windows.bat)
+The installed application lives in %LOCALAPPDATA%\Programs\APIDACS and does not
+depend on this repository remaining in place.
 """
 
 import ctypes
@@ -10,15 +12,19 @@ import os
 import shutil
 import subprocess
 import sys
+import time
+import urllib.error
 import urllib.request
+import winreg
 import zipfile
 from pathlib import Path
-import winreg
 
 PACKAGE_NAME = "APIDACS"
 FULL_NAME = "Automated Project Integrity, Dependancy Tracker & Agent Compliance System"
 VERSION = "2.1.0"
 MIN_NODE = (22, 5, 0)
+PORT = 3400
+URL = f"http://127.0.0.1:{PORT}"
 
 ICON_PNG = "assets/icons/icon.png"
 ICON_ICO = "assets/icons/icon.ico"
@@ -29,6 +35,10 @@ ICON_ICO = "assets/icons/icon.ico"
 
 def log(msg: str):
     print(f"[APIDACS] {msg}", flush=True)
+
+
+def err(msg: str):
+    print(f"[APIDACS ERROR] {msg}", file=sys.stderr, flush=True)
 
 
 def run(cmd, **kw):
@@ -54,6 +64,22 @@ def node_ok() -> bool:
         return False
 
 
+def add_to_user_path(path_str: str):
+    try:
+        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_READ | winreg.KEY_WRITE)
+        try:
+            current = winreg.QueryValueEx(key, "Path")[0]
+        except FileNotFoundError:
+            current = ""
+        parts = [p for p in current.split(";") if p]
+        if path_str not in parts:
+            parts.append(path_str)
+            winreg.SetValueEx(key, "Path", 0, winreg.REG_EXPAND_SZ, ";".join(parts))
+        winreg.CloseKey(key)
+    except Exception as e:
+        log(f"Could not update User PATH registry: {e}")
+
+
 def install_node_windows() -> bool:
     log("Node.js >= 22.5.0 not found. Installing...")
 
@@ -77,45 +103,36 @@ def install_node_windows() -> bool:
     try:
         urllib.request.urlretrieve(url, zip_path)
     except Exception as e:
-        log(f"Download failed: {e}")
+        err(f"Download failed: {e}")
         return False
 
-    with zipfile.ZipFile(zip_path, "r") as zf:
-        zf.extractall(tmp)
-    node_dir = next(p for p in tmp.iterdir() if p.is_dir() and p.name.startswith("node-v"))
-    node_bin = node_dir
+    try:
+        with zipfile.ZipFile(zip_path, "r") as zf:
+            zf.extractall(tmp)
+    except Exception as e:
+        err(f"Failed to extract Node.js zip: {e}")
+        return False
+
+    node_dirs = [p for p in tmp.iterdir() if p.is_dir() and p.name.startswith("node-v")]
+    if not node_dirs:
+        err("Node.js zip did not contain a node-v* directory.")
+        return False
+    node_bin = node_dirs[0]
     install_bin = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Programs" / "APIDACS" / "node"
     install_bin.mkdir(parents=True, exist_ok=True)
     for f in node_bin.iterdir():
         if f.is_file():
             shutil.copy2(f, install_bin / f.name)
     os.environ["PATH"] = str(install_bin) + os.pathsep + os.environ.get("PATH", "")
-    # add to user PATH registry
     add_to_user_path(str(install_bin))
     return node_ok()
-
-
-def add_to_user_path(path_str: str):
-    try:
-        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_READ | winreg.KEY_WRITE)
-        try:
-            current = winreg.QueryValueEx(key, "Path")[0]
-        except FileNotFoundError:
-            current = ""
-        parts = [p for p in current.split(";") if p]
-        if path_str not in parts:
-            parts.append(path_str)
-            winreg.SetValueEx(key, "Path", 0, winreg.REG_EXPAND_SZ, ";".join(parts))
-        winreg.CloseKey(key)
-    except Exception as e:
-        log(f"Could not update User PATH registry: {e}")
 
 
 def ensure_node() -> str:
     if not node_ok():
         if not install_node_windows():
-            log("ERROR: Could not install Node.js >= 22.5.0 automatically.")
-            log("Install Node.js from https://nodejs.org/ and re-run this installer.")
+            err("Could not install Node.js >= 22.5.0 automatically.")
+            err("Install Node.js from https://nodejs.org/ and re-run this installer.")
             sys.exit(1)
     return which("node") or "node"
 
@@ -132,7 +149,7 @@ def npm_install_build(repo_root: Path):
 
 
 # ---------------------------------------------------------------------------
-# install files
+# install files (fixed location; preserves user data)
 # ---------------------------------------------------------------------------
 
 def install_files(repo_root: Path):
@@ -142,8 +159,6 @@ def install_files(repo_root: Path):
     bin_dir = install_dir / "bin"
     lib_dir = install_dir / "dist-cli"
     web_src = repo_root / "dist"
-    if not (web_src / "index.html").exists():
-        web_src = repo_root / "web"
 
     install_dir.mkdir(parents=True, exist_ok=True)
     bin_dir.mkdir(parents=True, exist_ok=True)
@@ -160,11 +175,10 @@ def install_files(repo_root: Path):
             shutil.rmtree(web_dest)
         shutil.copytree(web_src, web_dest)
 
-    # wrapper batch + ps1
     bat = bin_dir / "apidacs.bat"
     bat.write_text(f'@echo off\nnode --no-warnings "{lib_dir / "apidacs.cjs"}" %*\n')
     ps1 = bin_dir / "apidacs.ps1"
-    ps1.write_text(f'param([switch]$NoOpen)\n$cli = "{lib_dir / "apidacs.cjs"}"\nif ($NoOpen) {{ & node --no-warnings $cli @args }} else {{ & node --no-warnings $cli serve @args }}\n')
+    ps1.write_text(f'param([switch]$NoOpen)\n$node = "node"\n$cli = "{lib_dir / "apidacs.cjs}"\nif ($NoOpen) {{ & $node --no-warnings $cli @args }} else {{ & $node --no-warnings $cli serve @args }}\n')
 
     add_to_user_path(str(bin_dir))
     os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
@@ -176,7 +190,7 @@ def install_files(repo_root: Path):
 # ---------------------------------------------------------------------------
 
 def create_shortcuts(install_dir: Path, bin_dir: Path, icon_src: Path):
-    log("Creating desktop + Start Menu shortcuts...")
+    log("Creating desktop shortcut...")
     try:
         import win32com.client
     except ImportError:
@@ -191,14 +205,16 @@ def create_shortcuts(install_dir: Path, bin_dir: Path, icon_src: Path):
 
     icon_path = str(icon_src) if icon_src.exists() else ""
 
+    args = f'serve --port {PORT} --desktop --open'
     targets = {
         desktop / "APIDACS.lnk": "APIDACS",
         start_menu / "APIDACS Workbench.lnk": "APIDACS Workbench",
     }
+    ps1 = bin_dir / "apidacs.ps1"
     for lnk_path, desc in targets.items():
         sc = shell.CreateShortcut(str(lnk_path))
-        sc.TargetPath = str(bin_dir / "apidacs.ps1")
-        sc.Arguments = "serve --port 3400 --desktop --open"
+        sc.TargetPath = str(ps1)
+        sc.Arguments = args
         sc.WorkingDirectory = str(Path.home())
         if icon_path:
             sc.IconLocation = icon_path
@@ -217,27 +233,37 @@ def create_shortcuts_fallback(install_dir: Path, bin_dir: Path, icon_src: Path):
     start_menu.mkdir(parents=True, exist_ok=True)
     ps1 = bin_dir / "apidacs.ps1"
     for name in ("APIDACS", "APIDACS Workbench"):
-        (desktop / f"{name}.cmd").write_text(f'@echo off\npowershell.exe -ExecutionPolicy Bypass -File "{ps1}" serve --port 3400 --desktop --open\n')
-        (start_menu / f"{name}.cmd").write_text(f'@echo off\npowershell.exe -ExecutionPolicy Bypass -File "{ps1}" serve --port 3400 --desktop --open\n')
+        (desktop / f"{name}.cmd").write_text(f'@echo off\npowershell.exe -ExecutionPolicy Bypass -File "{ps1}" serve --port {PORT} --desktop --open\n')
+        (start_menu / f"{name}.cmd").write_text(f'@echo off\npowershell.exe -ExecutionPolicy Bypass -File "{ps1}" serve --port {PORT} --desktop --open\n')
 
 
 # ---------------------------------------------------------------------------
-# launch + purchase key
+# backend start / reuse / health
 # ---------------------------------------------------------------------------
 
-def start_server(bin_dir: Path, port: int = 3400):
-    log(f"Starting APIDACS server on port {port}...")
+def is_running() -> bool:
+    import urllib.request
+    try:
+        urllib.request.urlopen(URL + "/api/health", timeout=1)
+        return True
+    except Exception:
+        return False
+
+
+def start_server(bin_dir: Path, install_dir: Path):
+    log(f"Starting APIDACS server on port {PORT}...")
     ps1 = bin_dir / "apidacs.ps1"
     proc = subprocess.Popen(
         ["powershell.exe", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass",
-         "-Command", f"& '{ps1}' serve --port {port} --desktop"],
+         "-Command", f"& '{ps1}' serve --port {PORT} --desktop"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         creationflags=subprocess.CREATE_NO_WINDOW,
     )
+    (install_dir / "apidacs.pid").write_text(str(proc.pid) + "\n")
     return proc
 
 
-def wait_ready(port: int, tries: int = 30):
+def wait_ready(port: int, tries: int = 60) -> bool:
     import urllib.request, time
     url = f"http://127.0.0.1:{port}/api/health"
     for _ in range(tries):
@@ -253,21 +279,26 @@ def open_browser(url: str):
     os.startfile(url)
 
 
-def purchase_key_prompt():
-    print("\n" + "=" * 50)
-    print("  APIDACS v2.1 — Purchase / License Key")
-    print("=" * 50)
-    print("Enter your purchase key to unlock premium features,")
-    print("or press Enter to continue in FREE mode.")
-    key = input("Purchase key: ").strip()
-    store = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "Programs" / "APIDACS" / "license.key"
-    store.parent.mkdir(parents=True, exist_ok=True)
-    store.write_text(key + "\n")
-    if key:
-        log("Purchase key saved.")
-    else:
-        log("Running in FREE mode.")
-    print("=" * 50 + "\n")
+# ---------------------------------------------------------------------------
+# validation
+# ---------------------------------------------------------------------------
+
+def validate(install_dir: Path, bin_dir: Path, lib_dir: Path) -> list[str]:
+    problems = []
+    checks = [
+        (bin_dir / "apidacs.bat", "launcher"),
+        (lib_dir / "apidacs.cjs", "CLI bundle"),
+        (lib_dir / "server.cjs", "server bundle"),
+        (install_dir / "web" / "index.html", "GUI static files"),
+    ]
+    for path, label in checks:
+        if not path.exists():
+            problems.append(f"missing {label}: {path}")
+    try:
+        urllib.request.urlopen(URL + "/api/health", timeout=2)
+    except Exception:
+        problems.append(f"backend not responding at {URL}")
+    return problems
 
 
 # ---------------------------------------------------------------------------
@@ -285,29 +316,38 @@ def main():
     print(f"{'=' * 50}\n")
 
     node = ensure_node()
-    log(f"Node.js ready: {node}")
+    log(f"Node.js ready")
 
     npm_install_build(repo_root)
     install_dir, bin_dir, lib_dir = install_files(repo_root)
     create_shortcuts(install_dir, bin_dir, icon_ico if icon_ico.exists() else icon_src)
 
-    proc = start_server(bin_dir)
-    try:
-        if wait_ready(3400):
-            log("APIDACS server ready at http://127.0.0.1:3400")
-            open_browser("http://127.0.0.1:3400")
-        else:
-            log("Server did not respond in time. Open http://127.0.0.1:3400 manually.")
-    finally:
-        pass
+    if is_running():
+        log(f"APIDACS is already running at {URL} — reusing existing instance.")
+    else:
+        proc = start_server(bin_dir, install_dir)
+        if not wait_ready(PORT):
+            err(f"APIDACS backend did not respond at {URL} in time.")
+            err(f"See {install_dir / 'server.log'} for details.")
+            sys.exit(1)
+        log(f"APIDACS server ready at {URL}")
 
-    purchase_key_prompt()
+    problems = validate(install_dir, bin_dir, lib_dir)
+    if problems:
+        err("Installation validation failed:")
+        for p in problems:
+            err(f"  - {p}")
+        sys.exit(1)
+    log("Installation validated: backend + GUI are running at " + URL)
 
-    print("\nAPIDACS is installed and running.")
-    print("Shortcut: APIDACS (Desktop + Start Menu)")
-    print("GUI: http://127.0.0.1:3400")
+    open_browser(URL)
+
+    print(f"\nAPIDACS v{VERSION} installed and running.")
+    print(f"GUI: {URL}")
+    print(f"Shortcut: APIDACS (Desktop + Start Menu)")
+    print(f"Installed at: {install_dir}")
     print("CLI: apidacs --help")
-    print("\nExiting installer. APIDACS continues to run in the background.")
+    print("Exiting installer. APIDACS continues to run in the background.")
     sys.exit(0)
 
 

@@ -1,6 +1,6 @@
 # Module, File, and Element Dependencies
 
-Total edges: 4630
+Total edges: 4636
 
 | Type | Source | Target | Location | Confidence |
 |---|---|---|---|---|
@@ -1083,6 +1083,12 @@ Total edges: 4630
 | `DATA_FLOW` | `srcAssets (vite.config.ts)` | `fs.existsSync` | `vite.config.ts:23` | `CONFIRMED` |
 | `DATA_FLOW` | `srcAssets (vite.config.ts)` | `fs.cpSync` | `vite.config.ts:23` | `CONFIRMED` |
 | `DATA_FLOW` | `distAssets (vite.config.ts)` | `fs.cpSync` | `vite.config.ts:24` | `CONFIRMED` |
+| `FILE_IMPORT` | `install-linux.py` | `pathlib` | `install-linux.py:16` | `INFERRED` |
+| `FILE_IMPORT` | `install-macos.py` | `pathlib` | `install-macos.py:13` | `INFERRED` |
+| `FILE_IMPORT` | `install-windows.py` | `pathlib` | `install-windows.py:15` | `INFERRED` |
+| `FILE_IMPORT` | `installers/linux/install.py` | `pathlib` | `installers/linux/install.py:16` | `INFERRED` |
+| `FILE_IMPORT` | `installers/macos/install.py` | `pathlib` | `installers/macos/install.py:13` | `INFERRED` |
+| `FILE_IMPORT` | `installers/windows/install.py` | `pathlib` | `installers/windows/install.py:15` | `INFERRED` |
 | `FILE_IMPORT` | `scripts/build-cli.mjs` | `node:crypto` | `scripts/build-cli.mjs:1` | `CONFIRMED` |
 | `FILE_IMPORT` | `scripts/build-cli.mjs` | `esbuild` | `scripts/build-cli.mjs:2` | `CONFIRMED` |
 | `FILE_IMPORT` | `scripts/build-cli.mjs` | `node:fs` | `scripts/build-cli.mjs:3` | `CONFIRMED` |

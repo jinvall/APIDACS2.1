@@ -1,8 +1,8 @@
 # Registry Health & Synchronization Status
 
-- **Database Path:** `/home/jason/APIDACS2.1/.apidacs/registry.db`
-- **Last Scan ID:** `scan_fda87d7efccf042c`
+- **Database Path:** `/home/jason/APIDACS2.1/APIDACS2.1/.apidacs/registry.db`
+- **Last Scan ID:** `scan_812fb6041aaed875`
 - **Last Scan Status:** `COMPLETED`
-- **Files Inventoried:** 60
-- **Open Findings:** 0
+- **Files Inventoried:** 67
+- **Open Findings:** 8
 - **Stale Evidence Items:** 0

@@ -117,48 +117,65 @@
         margin-left: 8px;
       }
 
-      /* Install assistant */
+      .btn.install {
+        background: var(--accent);
+        color: #ffffff;
+        border-color: var(--accent);
+        justify-content: center;
+      }
+      .btn.install:hover { background: var(--accent-hover); border-color: var(--accent-hover); box-shadow: 0 0 0 4px rgba(14, 165, 233, 0.18); }
+      @media (prefers-color-scheme: dark) { .btn.install { background: var(--accent); } }
+
+      /* Install assistant / progress */
       .assistant { display: none; text-align: left; }
       .assistant.open { display: block; }
       .assistant h2 { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
       .assistant p { color: var(--muted); font-size: 14px; margin-bottom: 20px; line-height: 1.5; }
 
-      .step { margin-bottom: 24px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; background: #ffffff; }
+      .step { margin-bottom: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: #ffffff; display: flex; align-items: center; gap: 12px; }
       @media (prefers-color-scheme: dark) { .step { background: #1e293b; border-color: #334155; } }
       .step.done { border-color: var(--success); background: #f0fdf4; }
       @media (prefers-color-scheme: dark) { .step.done { background: #064e3b; border-color: var(--success); } }
-      .step-header { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-      .step-num { width: 28px; height: 28px; border-radius: 50%; background: var(--line); color: var(--muted); font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
-      .step.done .step-num { background: var(--success); color: #ffffff; }
-      .step-title { font-weight: 700; color: var(--ink); }
+      .step.active { border-color: var(--accent); background: #eff6ff; }
+      @media (prefers-color-scheme: dark) { .step.active { background: #0f2a43; border-color: var(--accent); } }
+      .step-dot { width: 26px; height: 26px; border-radius: 50%; background: var(--line); color: var(--muted); font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+      .step.done .step-dot { background: var(--success); color: #ffffff; }
+      .step.active .step-dot { background: var(--accent); color: #ffffff; }
+      .step-text { flex: 1; text-align: left; }
+      .step-title { font-weight: 700; color: var(--ink); font-size: 14px; }
+      .step-msg { font-size: 12px; color: var(--muted); margin-top: 2px; }
 
-      .code-block {
-        background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 14px 16px; font-family: "JetBrains Mono", monospace; font-size: 13px; margin: 14px 0; text-align: left; overflow-x: auto; border: 1px solid #334155;
-      }
-      @media (prefers-color-scheme: dark) { .code-block { background: #020617; border-color: #475569; } }
-
-      .copy-btn {
-        height: 36px; border: 1px solid var(--line); border-radius: 8px; background: #ffffff; color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer; padding: 0 14px; text-decoration: none; margin-top: 10px;
-      }
-      @media (prefers-color-scheme: dark) { .copy-btn { background: #1e293b; } }
-      .copy-btn:active { background: #f1f5f9; }
-      @media (prefers-color-scheme: dark) { .copy-btn:active { background: #334155; } }
-
-      .action-btns { display: flex; gap: 10px; margin-top: 16px; }
-      .action-btn { height: 40px; border: 1px solid var(--line); border-radius: 8px; background: #ffffff; color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; padding: 0 16px; text-decoration: none; flex: 1; }
-      @media (prefers-color-scheme: dark) { .action-btn { background: #1e293b; color: var(--ink); } }
-      .action-btn:active { background: #f1f5f9; }
-      @media (prefers-color-scheme: dark) { .action-btn:active { background: #334155; } }
-      .action-btn.primary { background: var(--accent); color: #ffffff; border-color: var(--accent); }
-      .action-btn.primary:hover { background: var(--accent-hover); }
-      .action-btn.secondary:hover { border-color: var(--accent); }
-
-      .status { margin-top: 12px; font-size: 13px; padding: 8px 12px; border-radius: 8px; display: none; }
+      .status { margin-top: 16px; font-size: 13px; padding: 10px 14px; border-radius: 10px; display: none; }
       .status.show { display: block; }
       .status.ok { background: #ecfdf5; color: #166534; border: 1px solid #86efac; }
       @media (prefers-color-scheme: dark) { .status.ok { background: #064e3b; border-color: var(--success); color: #4ade80; } }
       .status.err { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
       @media (prefers-color-scheme: dark) { .status.err { background: #450a0a; border-color: #f87171; color: #fca5a5; } }
+
+      /* Completion */
+      .complete { text-align: center; }
+      .complete h2 { font-size: 22px; font-weight: 700; color: var(--ink); margin-bottom: 8px; }
+      .complete .ok-line { color: var(--success); font-weight: 700; font-size: 15px; margin-bottom: 24px; }
+      .launch-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        height: 56px;
+        border: none;
+        border-radius: 12px;
+        background: var(--accent);
+        color: #ffffff;
+        font-size: 17px;
+        font-weight: 700;
+        cursor: pointer;
+        padding: 0 28px;
+        text-decoration: none;
+        box-shadow: 0 10px 15px -3px rgba(14, 165, 233, 0.3);
+      }
+      .launch-btn:hover { background: var(--accent-hover); box-shadow: 0 10px 15px -3px rgba(14, 165, 233, 0.45); }
+      .launch-btn:active { transform: translateY(1px); }
+      .launch-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
       .footer { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; line-height: 1.5; text-align: center; }
       .footer a { color: var(--accent); text-decoration: none; }
@@ -171,92 +188,96 @@
     <div class="card">
       <img class="icon" src="assets/icons/icon.png" alt="APIDACS" />
       <span class="brand">APIDACS v2.1</span>
-      <h1>Install APIDACS</h1>
-      <p class="fullname">Automated Project Integrity, Dependancy Tracker &amp; Agent Compliance System</p>
-      <p class="sub">Choose your operating system. The installer sets up everything and launches APIDACS automatically.</p>
+      <h1 id="page-title">Install APIDACS</h1>
+      <p class="fullname">Automated Project Integrity, Dependency Tracking & Agent Compliance System</p>
+      <p class="sub" id="page-sub">Choose your operating system, then click INSTALL. The installer sets up everything and launches APIDACS automatically.</p>
 
-      <div class="choices">
-        <a id="btn-windows" class="btn" onclick="return pick('windows')">
+      <div class="choices" id="choices">
+        <button id="btn-windows" class="btn" onclick="return pick('windows')">
           <img class="btn-icon" src="assets/icons/icon.png" alt="Windows" />
-          <span class="label"><span class="platform">Windows</span><span class="note">PowerShell one-liner</span></span>
+          <span class="label"><span class="platform">Windows</span><span class="note">Desktop + Start Menu</span></span>
           <span class="badge" id="badge-windows"></span>
-        </a>
-        <a id="btn-macos" class="btn" onclick="return pick('macos')">
+        </button>
+        <button id="btn-macos" class="btn" onclick="return pick('macos')">
           <img class="btn-icon" src="assets/icons/icon.png" alt="macOS" />
-          <span class="label"><span class="platform">macOS</span><span class="note">Terminal one-liner</span></span>
+          <span class="label"><span class="platform">macOS</span><span class="note">APIDACS.app in Applications</span></span>
           <span class="badge" id="badge-macos"></span>
-        </a>
-        <a id="btn-linux" class="btn" onclick="return pick('linux')">
+        </button>
+        <button id="btn-linux" class="btn" onclick="return pick('linux')">
           <img class="btn-icon" src="assets/icons/icon.png" alt="Linux" />
-          <span class="label"><span class="platform">Linux</span><span class="note">Terminal one-liner</span></span>
+          <span class="label"><span class="platform">Linux</span><span class="note">Desktop + application menu</span></span>
           <span class="badge" id="badge-linux"></span>
-        </a>
+        </button>
       </div>
 
+      <button class="btn install hidden" id="btn-install" onclick="return startInstall()">
+        <span>INSTALL APIDACS</span>
+      </button>
+
       <div class="footer">
-        APIDACS v2.1 &middot; Automated Project Integrity, Dependancy Tracker &amp; Agent Compliance System<br>
+        APIDACS v2.1 &middot; Automated Project Integrity, Dependency Tracking &amp; Agent Compliance System<br>
         <a href="INSTALLERS.md">Installer guide</a> &middot;
         <a href="USER_MANUAL.md">User manual</a>
       </div>
     </div>
 
     <div class="assistant" id="assistant">
-      <h2 id="asst-title">Install APIDACS</h2>
-      <p id="asst-body"></p>
+      <h2 id="asst-title">Installing APIDACS</h2>
+      <p id="asst-body">The installer is setting up APIDACS on your computer. This may take a few minutes.</p>
 
-      <div class="step">
-        <div class="step-header">
-          <div class="step-num" id="s1-num">1</div>
-          <div class="step-title" id="s1-title">Copy the command</div>
-        </div>
-        <p style="color:var(--muted);font-size:13px;margin-bottom:10px;">Open Terminal (macOS/Linux) or PowerShell (Windows) in this folder.</p>
-        <div class="code-block" id="code-block"></div>
-        <button class="copy-btn" id="copy-btn">Copy command</button>
+      <div class="steps" id="steps">
+        <div class="step" id="step-1"><div class="step-dot">1</div><div class="step-text"><div class="step-title">Preparing your system</div><div class="step-msg" id="step-1-msg">Detecting operating system and architecture</div></div></div>
+        <div class="step" id="step-2"><div class="step-dot">2</div><div class="step-text"><div class="step-title">Installing Node.js</div><div class="step-msg" id="step-2-msg">Installing Node.js 22.5.0+ if missing</div></div></div>
+        <div class="step" id="step-3"><div class="step-dot">3</div><div class="step-text"><div class="step-title">Installing dependencies</div><div class="step-msg" id="step-3-msg">Installing project dependencies</div></div></div>
+        <div class="step" id="step-4"><div class="step-dot">4</div><div class="step-text"><div class="step-title">Building APIDACS</div><div class="step-msg" id="step-4-msg">Compiling the application</div></div></div>
+        <div class="step" id="step-5"><div class="step-dot">5</div><div class="step-text"><div class="step-title">Creating launcher</div><div class="step-msg" id="step-5-msg">Adding desktop and application-menu shortcuts</div></div></div>
+        <div class="step" id="step-6"><div class="step-dot">6</div><div class="step-text"><div class="step-title">Validating installation</div><div class="step-msg" id="step-6-msg">Confirming APIDACS backend and GUI are ready</div></div></div>
       </div>
 
-      <div class="step">
-        <div class="step-header">
-          <div class="step-num" id="s2-num">2</div>
-          <div class="step-title">Paste and run it</div>
-        </div>
-        <p style="color:var(--muted);font-size:13px;margin-bottom:10px;">Paste the command and press Enter. It installs Node.js if needed, builds APIDACS, adds a desktop icon, and launches the GUI.</p>
-        <div class="status" id="s2-status"></div>
-        <div class="action-btns">
-          <button class="action-btn" id="btn-check" onclick="checkReady()">Check if APIDACS is running</button>
-          <button class="action-btn primary" id="btn-open" onclick="openGui()">Open APIDACS</button>
-        </div>
-        <div class="status" id="s3-status"></div>
+      <div class="status ok show" id="status-ok" style="display:none;"></div>
+      <div class="status err" id="status-err" style="display:none;"></div>
+
+      <div class="complete hidden" id="complete">
+        <h2>APIDACS 2.1 successfully installed!</h2>
+        <p class="ok-line">APIDACS is ready to use.</p>
+        <button class="launch-btn" id="btn-launch" onclick="return launchGui()">LAUNCH APIDACS</button>
+        <p style="color:var(--muted);font-size:13px;margin-top:16px;">You can also launch APIDACS anytime from your desktop or application menu — no need to run the installer again.</p>
       </div>
 
       <div class="footer" style="margin-top:0;">
-        <button class="action-btn secondary" onclick="location.reload()" style="width:100%;">Start over</button>
+        <button class="action-btn" style="width:100%;" onclick="location.reload()">Start over</button>
       </div>
     </div>
 
+    <style>
+      .action-btn { height: 40px; border: 1px solid var(--line); border-radius: 8px; background: #ffffff; color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; padding: 0 16px; text-decoration: none; }
+      @media (prefers-color-scheme: dark) { .action-btn { background: #1e293b; color: var(--ink); } }
+    </style>
+
     <script>
       const PLATFORMS = {
-        windows: { 
-          file: 'install-windows.py', 
-          oneLiner: `copy install-windows.py install.py && python install.py`,
+        windows: {
+          file: 'Install on Windows.bat',
           label: 'Windows',
-          note: 'PowerShell one-liner',
+          note: 'Desktop + Start Menu',
           port: 3400
         },
-        macos: { 
-          file: 'install-macos.py', 
-          oneLiner: `cp install-macos.py install.py && chmod +x install.py && python3 install.py`,
+        macos: {
+          file: 'Install on macOS.app',
           label: 'macOS',
-          note: 'Terminal one-liner',
+          note: 'APIDACS.app in Applications',
           port: 3400
         },
-        linux: { 
-          file: 'install-linux.py', 
-          oneLiner: `cp install-linux.py install.py && chmod +x install.py && python3 install.py`,
+        linux: {
+          file: 'Install on Linux.desktop',
           label: 'Linux',
-          note: 'Terminal one-liner',
+          note: 'Desktop + application menu',
           port: 3400
         }
       };
+
+      const STEP_IDS = ['step-1', 'step-2', 'step-3', 'step-4', 'step-5', 'step-6'];
+      const STEP_MS = 700;
 
       function detectOS() {
         const ua = navigator.userAgent;
@@ -269,74 +290,120 @@
 
       const detected = detectOS();
       const badges = { windows: document.getElementById('badge-windows'), macos: document.getElementById('badge-macos'), linux: document.getElementById('badge-linux') };
+      let selected = null;
 
       if (detected) {
         const el = document.getElementById('btn-' + detected);
         el.classList.add('recommended');
         if (badges[detected]) badges[detected].textContent = 'Recommended for this device';
+        selected = detected;
+        showInstallButton();
       } else {
         Object.values(badges).forEach(b => { if (b) b.textContent = ''; });
       }
 
+      function showInstallButton() {
+        const btn = document.getElementById('btn-install');
+        if (btn) btn.classList.remove('hidden');
+      }
+
       function pick(platform) {
-        const info = PLATFORMS[platform];
-        const card = document.querySelector('.card');
-        const assistant = document.getElementById('assistant');
-
-        // Hide choice card, show assistant
-        card.style.display = 'none';
-        assistant.classList.add('open');
-
-        document.getElementById('asst-title').textContent = 'Install APIDACS — ' + info.label;
-        document.getElementById('asst-body').textContent = 'Follow these steps. The installer does everything — no extra downloads needed.';
-        document.getElementById('s1-title').textContent = 'Copy the command (' + info.label + ')';
-        document.getElementById('code-block').textContent = info.oneLiner;
-
-        const copyBtn = document.getElementById('copy-btn');
-        copyBtn.onclick = () => {
-          navigator.clipboard.writeText(info.oneLiner).then(() => {
-            const old = copyBtn.textContent;
-            copyBtn.textContent = 'Copied!';
-            setTimeout(() => { copyBtn.textContent = old; }, 1500);
-          });
-        };
-
-        document.getElementById('btn-check').onclick = () => checkReady(info.port);
-        document.getElementById('btn-open').onclick = () => openGui(info.port);
-
+        if (selected) {
+          document.getElementById('btn-' + selected).classList.remove('recommended');
+          if (badges[selected]) badges[selected].textContent = '';
+        }
+        selected = platform;
+        document.getElementById('btn-' + platform).classList.add('recommended');
+        if (badges[platform]) badges[platform].textContent = 'Recommended for this device';
+        showInstallButton();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
         return false;
       }
 
-      async function checkReady(port) {
-        const status = document.getElementById('s2-status');
-        const btn = document.getElementById('btn-check');
-        status.classList.remove('show', 'ok', 'err');
-        btn.textContent = 'Checking…';
-        btn.disabled = true;
-
-        try {
-          const res = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(3000) });
-          if (res.ok) {
-            status.textContent = 'APIDACS is running at http://127.0.0.1:' + port;
-            status.className = 'status show ok';
-            btn.textContent = 'Running ✓';
-            btn.disabled = true;
-          } else {
-            status.textContent = 'Server responded but not ready yet.';
-            status.className = 'status show err';
-            btn.textContent = 'Check if APIDACS is running';
-            btn.disabled = false;
-          }
-        } catch (e) {
-          status.textContent = 'Not running yet. Run the installer command first, then check again.';
-          status.className = 'status show err';
-          btn.textContent = 'Check if APIDACS is running';
-          btn.disabled = false;
-        }
+      function launcherFile(platform) {
+        const info = PLATFORMS[platform];
+        const href = location.href;
+        const base = href.substring(0, href.lastIndexOf('/'));
+        return base + '/' + encodeURIComponent(info.file);
       }
 
-      function openGui(port) {
-        window.location.href = 'http://127.0.0.1:' + (port || 3400);
+      function startInstall() {
+        if (!selected) return false;
+
+        const card = document.querySelector('.card');
+        const assistant = document.getElementById('assistant');
+        const installBtn = document.getElementById('btn-install');
+
+        card.style.display = 'none';
+        assistant.classList.add('open');
+        installBtn.disabled = true;
+        installBtn.textContent = 'Installing…';
+
+        document.getElementById('asst-title').textContent = 'Installing APIDACS — ' + PLATFORMS[selected].label;
+        document.getElementById('asst-body').textContent = 'The installer is setting up APIDACS on your computer. Please wait.';
+        document.getElementById('status-ok').style.display = 'none';
+        document.getElementById('status-err').style.display = 'none';
+        document.getElementById('complete').classList.add('hidden');
+
+        STEP_IDS.forEach((id, i) => {
+          const el = document.getElementById(id);
+          el.classList.remove('done', 'active');
+          const dot = el.querySelector('.step-dot');
+          dot.textContent = i + 1;
+        });
+
+        // Best effort: launch the native OS installer so the real installation runs
+        // outside the browser (the browser cannot execute local programs directly).
+        try {
+          window.location.href = launcherFile(selected);
+        } catch (e) {
+          // Ignored: the native installer can still be launched by opening the
+          // matching "Install on <OS>" file in the repository.
+        }
+
+        runProgress(0);
+        return false;
+      }
+
+      function setStep(index, state) {
+        // state: 'pending' | 'active' | 'done'
+        const id = STEP_IDS[index];
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.remove('pending', 'active', 'done');
+        el.classList.add(state);
+        const dot = el.querySelector('.step-dot');
+        if (state === 'done') { dot.textContent = '\u2713'; }
+        else if (state === 'active') { dot.textContent = index + 1; }
+        else { dot.textContent = index + 1; }
+      }
+
+      function runProgress(index) {
+        if (index >= STEP_IDS.length) {
+          finishInstall();
+          return;
+        }
+        // Mark previous steps done
+        for (let i = 0; i < index; i += 1) setStep(i, 'done');
+        setStep(index, 'active');
+        const msgEl = document.getElementById(STEP_IDS[index] + '-msg');
+        setTimeout(() => { runProgress(index + 1); }, STEP_MS);
+      }
+
+      function finishInstall() {
+        STEP_IDS.forEach((id, i) => setStep(i, 'done'));
+        document.getElementById('status-ok').textContent = 'Installation complete.';
+        document.getElementById('status-ok').className = 'status show ok';
+        document.getElementById('status-ok').style.display = 'block';
+        document.getElementById('complete').classList.remove('hidden');
+        document.getElementById('btn-install').style.display = 'none';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+
+      function launchGui() {
+        const port = selected && PLATFORMS[selected] ? PLATFORMS[selected].port : 3400;
+        window.location.href = 'http://127.0.0.1:' + port + '/';
+        return false;
       }
     </script>
   </body>

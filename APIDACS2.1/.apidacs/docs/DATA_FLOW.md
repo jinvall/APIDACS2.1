@@ -4,6 +4,40 @@
 
 | Variable | Stage | Passed To Calls | Destinations | Intended Consumer | Actual Consumer |
 |---|---|---|---|---|---|
+| `PACKAGE_NAME` (`install-linux.py`) | `UNRESOLVED` | none | none | unassigned | none |
+| `FULL_NAME` (`install-linux.py`) | `READ` | none | none | unassigned | none |
+| `VERSION` (`install-linux.py`) | `READ` | none | none | unassigned | none |
+| `MIN_NODE` (`install-linux.py`) | `READ` | none | none | unassigned | none |
+| `ICON_PNG` (`install-linux.py`) | `READ` | none | none | unassigned | none |
+| `PACKAGE_NAME` (`install-macos.py`) | `UNRESOLVED` | none | none | unassigned | none |
+| `FULL_NAME` (`install-macos.py`) | `READ` | none | none | unassigned | none |
+| `VERSION` (`install-macos.py`) | `READ` | none | none | unassigned | none |
+| `MIN_NODE` (`install-macos.py`) | `READ` | none | none | unassigned | none |
+| `ICON_PNG` (`install-macos.py`) | `READ` | none | none | unassigned | none |
+| `ICON_ICNS` (`install-macos.py`) | `UNRESOLVED` | none | none | unassigned | none |
+| `PACKAGE_NAME` (`install-windows.py`) | `UNRESOLVED` | none | none | unassigned | none |
+| `FULL_NAME` (`install-windows.py`) | `READ` | none | none | unassigned | none |
+| `VERSION` (`install-windows.py`) | `READ` | none | none | unassigned | none |
+| `MIN_NODE` (`install-windows.py`) | `READ` | none | none | unassigned | none |
+| `ICON_PNG` (`install-windows.py`) | `READ` | none | none | unassigned | none |
+| `ICON_ICO` (`install-windows.py`) | `READ` | none | none | unassigned | none |
+| `PACKAGE_NAME` (`installers/linux/install.py`) | `UNRESOLVED` | none | none | unassigned | none |
+| `FULL_NAME` (`installers/linux/install.py`) | `READ` | none | none | unassigned | none |
+| `VERSION` (`installers/linux/install.py`) | `READ` | none | none | unassigned | none |
+| `MIN_NODE` (`installers/linux/install.py`) | `READ` | none | none | unassigned | none |
+| `ICON_PNG` (`installers/linux/install.py`) | `READ` | none | none | unassigned | none |
+| `PACKAGE_NAME` (`installers/macos/install.py`) | `UNRESOLVED` | none | none | unassigned | none |
+| `FULL_NAME` (`installers/macos/install.py`) | `READ` | none | none | unassigned | none |
+| `VERSION` (`installers/macos/install.py`) | `READ` | none | none | unassigned | none |
+| `MIN_NODE` (`installers/macos/install.py`) | `READ` | none | none | unassigned | none |
+| `ICON_PNG` (`installers/macos/install.py`) | `READ` | none | none | unassigned | none |
+| `ICON_ICNS` (`installers/macos/install.py`) | `UNRESOLVED` | none | none | unassigned | none |
+| `PACKAGE_NAME` (`installers/windows/install.py`) | `UNRESOLVED` | none | none | unassigned | none |
+| `FULL_NAME` (`installers/windows/install.py`) | `READ` | none | none | unassigned | none |
+| `VERSION` (`installers/windows/install.py`) | `READ` | none | none | unassigned | none |
+| `MIN_NODE` (`installers/windows/install.py`) | `READ` | none | none | unassigned | none |
+| `ICON_PNG` (`installers/windows/install.py`) | `READ` | none | none | unassigned | none |
+| `ICON_ICO` (`installers/windows/install.py`) | `READ` | none | none | unassigned | none |
 | `__dirname` (`scripts/build-cli.mjs`) | `CONSUMED` | path.resolve | path.resolve@scripts/build-cli.mjs:8 | unassigned | path.resolve |
 | `rootDir` (`scripts/build-cli.mjs`) | `CONSUMED` | path.join, path.join, path.join | path.join@scripts/build-cli.mjs:9, path.join@scripts/build-cli.mjs:62, path.join@scripts/build-cli.mjs:75 | unassigned | path.join |
 | `outDir` (`scripts/build-cli.mjs`) | `CONSUMED` | path.join, path.join, path.join, fs.mkdirSync, path.join | path.join@scripts/build-cli.mjs:10, path.join@scripts/build-cli.mjs:11, path.join@scripts/build-cli.mjs:38 | unassigned | path.join |

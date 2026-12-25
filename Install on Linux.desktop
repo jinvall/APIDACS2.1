@@ -1,8 +1,8 @@
 [Desktop Entry]
 Name=Install APIDACS (Linux)
 Comment=One-click installer for APIDACS v2.1
-Exec=bash -c "cd /home/jason/APIDACS2.1 && python3 APIDACS2.1/install-linux.py"
+Exec=bash -c 'for d in "$HOME/APIDACS2.1/APIDACS2.1" "$(pwd)/APIDACS2.1" "."; do if [ -f "$d/install-linux.py" ]; then cd "$d"; exec python3 install-linux.py; fi; done; echo "APIDACS repository not found."; read -n1'
 Icon=/home/jason/APIDACS2.1/APIDACS2.1/assets/icons/icon.png
 Type=Application
-Terminal=false
+Terminal=true
 Categories=Development;

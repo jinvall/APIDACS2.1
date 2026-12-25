@@ -1,152 +1,168 @@
 #!/usr/bin/env bash
-# APIDACS One-Click Linux Installer
+# APIDACS v2.1 One-Click Linux Installer
 # Double-click install-linux.sh (or run: ./install-linux.sh)
-# Installs Node.js (if missing), builds APIDACS, creates desktop icon, opens GUI.
-
+# Installs Node.js (if missing), installs dependencies, builds APIDACS,
+# installs to a fixed system location (~/.local/lib/apidacs), creates a
+# desktop shortcut and application-menu entry, starts the backend and opens
+# the GUI. The installed application does not depend on this repository.
 set -euo pipefail
 
+VERSION="2.1.0"
+MIN_NODE_MAJOR=22
+MIN_NODE_MINOR=5
+PORT=3400
+URL="http://127.0.0.1:${PORT}"
+
+log() { echo "[APIDACS] $*"; }
+err() { echo "[APIDACS ERROR] $*" >&2; }
+
+# --- Resolve package root (folder containing this installer) ----------------
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PACKAGE_ROOT="$(cd "${SCRIPT_DIR}/../.." && pwd)"
+
 echo "================================================"
-echo "  APIDACS v1.0.0 - One-Click Installer (Linux)"
+echo "  APIDACS v${VERSION} - One-Click Installer (Linux)"
 echo "================================================"
 echo ""
 
-# --- Resolve package root ---
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PACKAGE_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-echo "Package root: $PACKAGE_ROOT"
+# --- Detect architecture -----------------------------------------------------
+ARCH="$(uname -m)"
+case "$ARCH" in
+  x86_64|amd64) NODE_ARCH="x64" ;;
+  aarch64|arm64) NODE_ARCH="arm64" ;;
+  *) err "Unsupported architecture: $ARCH"; exit 1 ;;
+esac
+log "Architecture: $ARCH (Node.js ${NODE_ARCH})"
 
-# --- Step 1: Ensure Node.js >= 22.5.0 ---
-echo "[1/5] Checking Node.js..."
+# --- Helper: node version check ---------------------------------------------
+node_version_ok() {
+  command -v node >/dev/null 2>&1 || return 1
+  node -e "const [m,n]=process.versions.node.split('.').map(Number); process.exit((m>${MIN_NODE_MAJOR}||(m===${MIN_NODE_MAJOR}&&n>=$MIN_NODE_MINOR))?0:1)" 2>/dev/null
+}
+
+# --- Step 1: Ensure Node.js >= 22.5.0 ---------------------------------------
+echo "[1/6] Checking Node.js..."
 NODE_OK=0
-if command -v node >/dev/null 2>&1; then
-  NODE_VER_OK="$(node -e 'const [m,n]=process.versions.node.split(".").map(Number); process.stdout.write((m>22||(m===22&&n>=5))?"1":"0")')"
-  if [ "$NODE_VER_OK" = "1" ]; then
-    echo "  Node.js $(node -v) already installed."
-    NODE_OK=1
-  else
-    echo "  Node.js $(node -v) too old. Upgrading..."
-  fi
+if node_version_ok; then
+  log "Node.js $(node -v) already installed (>= ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR})."
+  NODE_OK=1
 else
-  echo "  Node.js not found. Installing..."
+  if command -v node >/dev/null 2>&1; then
+    log "Node.js $(node -v) is too old. Upgrading..."
+  else
+    log "Node.js not found. Installing..."
+  fi
 fi
 
 install_node_distro() {
   if command -v apt-get >/dev/null 2>&1; then
-    echo "  Installing Node.js via apt..."
-    sudo apt-get update -qq
+    log "Installing Node.js via apt..."
+    sudo apt-get update -qq || return 1
     sudo apt-get install -y -qq nodejs npm || return 1
     return 0
   elif command -v dnf >/dev/null 2>&1; then
-    echo "  Installing Node.js via dnf..."
+    log "Installing Node.js via dnf..."
     sudo dnf install -y nodejs npm || return 1
     return 0
   elif command -v yum >/dev/null 2>&1; then
-    echo "  Installing Node.js via yum..."
+    log "Installing Node.js via yum..."
     sudo yum install -y nodejs npm || return 1
     return 0
   elif command -v apk >/dev/null 2>&1; then
-    echo "  Installing Node.js via apk..."
+    log "Installing Node.js via apk..."
     sudo apk add nodejs npm || return 1
     return 0
   elif command -v pacman >/dev/null 2>&1; then
-    echo "  Installing Node.js via pacman..."
+    log "Installing Node.js via pacman..."
     sudo pacman -Sy --noconfirm nodejs npm || return 1
     return 0
   fi
   return 1
 }
 
-if [ "$NODE_OK" != "1" ]; then
-  if install_node_distro; then
-    NODE_VER_OK="$(node -e 'const [m,n]=process.versions.node.split(".").map(Number); process.stdout.write((m>22||(m===22&&n>=5))?"1":"0")' 2>/dev/null || echo 0)"
-    if [ "$NODE_VER_OK" = "1" ]; then
-      echo "  Node.js installed via distro package manager."
-      NODE_OK=1
-    fi
-  fi
-fi
-
-# Direct download fallback (Node.js official binary tarball)
-if [ "$NODE_OK" != "1" ]; then
-  echo "  Downloading Node.js 22.12.0 (this may take a minute)..."
-  TMPDIR_NODE="$(mktemp -d)"
-  ARCH="$(uname -m)"
-  case "$ARCH" in
-    x86_64) NODE_ARCH="x64" ;;
-    aarch64|arm64) NODE_ARCH="arm64" ;;
-    *) echo "  Unsupported architecture: $ARCH" >&2; exit 1 ;;
-  esac
-  NODE_URL="https://nodejs.org/dist/v22.12.0/node-v22.12.0-linux-$NODE_ARCH.tar.xz"
+install_node_tarball() {
+  local tmp_dir url node_bin_dir
+  tmp_dir="$(mktemp -d)"
+  url="https://nodejs.org/dist/v22.12.0/node-v22.12.0-linux-${NODE_ARCH}.tar.xz"
+  log "Downloading Node.js 22.12.0 from nodejs.org (this may take a minute)..."
   if command -v curl >/dev/null 2>&1; then
-    curl -L -sS "$NODE_URL" -o "$TMPDIR_NODE/node.tar.xz"
+    curl -L --fail --silent --show-error "$url" -o "$tmp_dir/node.tar.xz" || return 1
   elif command -v wget >/dev/null 2>&1; then
-    wget -q "$NODE_URL" -O "$TMPDIR_NODE/node.tar.xz"
+    wget -q "$url" -O "$tmp_dir/node.tar.xz" || return 1
   else
-    echo "  curl/wget not available. Cannot auto-install Node.js." >&2
-    exit 1
+    err "curl or wget is required to auto-install Node.js."
+    return 1
   fi
-  tar -xJf "$TMPDIR_NODE/node.tar.xz" -C "$TMPDIR_NODE"
-  NODE_BIN_DIR="$(find "$TMPDIR_NODE" -maxdepth 1 -name 'node-*' -type d | head -1)/bin"
-  INSTALL_BIN="$HOME/.local/bin"
-  mkdir -p "$INSTALL_BIN"
-  ln -sf "$NODE_BIN_DIR/node" "$INSTALL_BIN/node"
-  ln -sf "$NODE_BIN_DIR/npm" "$INSTALL_BIN/npm" 2>/dev/null || true
-  export PATH="$INSTALL_BIN:$PATH"
-  echo "  Node.js installed to $INSTALL_BIN"
-  NODE_OK=1
+  tar -xJf "$tmp_dir/node.tar.xz" -C "$tmp_dir" || return 1
+  node_bin_dir="$(find "$tmp_dir" -maxdepth 1 -name 'node-*' -type d | head -1)/bin"
+  local install_bin="$HOME/.local/bin"
+  mkdir -p "$install_bin"
+  ln -sf "$node_bin_dir/node" "$install_bin/node"
+  ln -sf "$node_bin_dir/npm" "$install_bin/npm" 2>/dev/null || true
+  export PATH="$install_bin:$PATH"
+  log "Node.js installed to $install_bin"
+  return 0
+}
+
+if [ "$NODE_OK" != "1" ]; then
+  if install_node_distro && node_version_ok; then
+    log "Node.js installed via distro package manager."
+    NODE_OK=1
+  fi
 fi
 
 if [ "$NODE_OK" != "1" ]; then
-  echo "  ERROR: Node.js >= 22.5.0 could not be installed automatically." >&2
-  echo "  Install Node.js from https://nodejs.org/ and re-run this installer." >&2
+  if install_node_tarball && node_version_ok; then
+    NODE_OK=1
+  fi
+fi
+
+if [ "$NODE_OK" != "1" ]; then
+  err "Node.js >= ${MIN_NODE_MAJOR}.${MIN_NODE_MINOR} could not be installed automatically."
+  err "Install Node.js from https://nodejs.org/ and re-run this installer."
   exit 1
 fi
 
-echo "  Node.js ready: $(node -v)"
+export PATH="$HOME/.local/bin:$PATH"
+log "Node.js ready: $(node -v)"
 
-# --- Step 2: Ensure dependencies installed & CLI built ---
-echo "[2/5] Preparing APIDACS (npm install + build)..."
-CLI="$PACKAGE_ROOT/dist-cli/apidacs.cjs"
-SERVER="$PACKAGE_ROOT/dist-cli/server.cjs"
-NEED_BUILD=0
-if [ ! -f "$CLI" ] || [ ! -f "$SERVER" ]; then
-  NEED_BUILD=1
-fi
-
-if [ "$NEED_BUILD" = "1" ]; then
-  echo "  Running npm install..."
-  (cd "$PACKAGE_ROOT" && npm install --no-audit --no-fund)
-  echo "  Running npm run build..."
-  (cd "$PACKAGE_ROOT" && npm run build)
-fi
-
-if [ ! -f "$CLI" ]; then
-  echo "  ERROR: APIDACS CLI missing after build." >&2
+# --- Step 2: Install dependencies & build APIDACS ---------------------------
+echo "[2/6] Preparing APIDACS (npm install + build)..."
+(
+  cd "$PACKAGE_ROOT"
+  npm install --no-audit --no-fund
+  npm run build
+)
+if [ ! -f "$PACKAGE_ROOT/dist-cli/apidacs.cjs" ]; then
+  err "APIDACS CLI (dist-cli/apidacs.cjs) missing after build."
   exit 1
 fi
-echo "  APIDACS CLI ready."
+if [ ! -f "$PACKAGE_ROOT/dist-cli/server.cjs" ]; then
+  err "APIDACS server bundle (dist-cli/server.cjs) missing after build."
+  exit 1
+fi
+log "APIDACS CLI and server ready."
 
-# --- Step 3: Install APIDACS files ---
-echo "[3/5] Installing APIDACS..."
+# --- Step 3: Install APIDACS files (fixed location, preserves user data) ----
+echo "[3/6] Installing APIDACS..."
 INSTALL_DIR="$HOME/.local/lib/apidacs"
 BIN_DIR="$HOME/.local/bin"
 LIB_DIR="$INSTALL_DIR/dist-cli"
 WEB_SRC="$PACKAGE_ROOT/dist"
-if [ ! -f "$WEB_SRC/index.html" ]; then WEB_SRC="$PACKAGE_ROOT/web"; fi
 
 mkdir -p "$BIN_DIR" "$LIB_DIR"
 
+# Copy application files (overwrites previous app files; keeps user data such
+# as license.key and any workspace data already present in INSTALL_DIR).
 cp "$PACKAGE_ROOT/dist-cli/apidacs.cjs" "$LIB_DIR/apidacs.cjs"
 chmod 755 "$LIB_DIR/apidacs.cjs"
-if [ -f "$PACKAGE_ROOT/dist-cli/server.cjs" ]; then
-  cp "$PACKAGE_ROOT/dist-cli/server.cjs" "$LIB_DIR/server.cjs"
-  chmod 755 "$LIB_DIR/server.cjs"
-fi
+cp "$PACKAGE_ROOT/dist-cli/server.cjs" "$LIB_DIR/server.cjs"
+chmod 755 "$LIB_DIR/server.cjs"
 
 if [ -d "$WEB_SRC" ] && [ -f "$WEB_SRC/index.html" ]; then
   WEB_DEST="$INSTALL_DIR/web"
   rm -rf "$WEB_DEST"
-  cp -R "$WEB_SRC" "$WEB_DEST"
+  cp -r "$WEB_SRC" "$WEB_DEST"
 fi
 
 cat > "$BIN_DIR/apidacs" <<EOF
@@ -155,9 +171,9 @@ exec node --no-warnings "$LIB_DIR/apidacs.cjs" "\$@"
 EOF
 chmod 755 "$BIN_DIR/apidacs"
 
-# Add to PATH in shell profile
+# Add to PATH in shell profile (idempotent).
 PROFILE_FILE="$HOME/.bashrc"
-if [ -f "$HOME/.zshrc" ]; then PROFILE_FILE="$HOME/.zshrc"; fi
+[ -f "$HOME/.zshrc" ] && PROFILE_FILE="$HOME/.zshrc"
 if ! grep -q 'APIDACS' "$PROFILE_FILE" 2>/dev/null; then
   echo '' >> "$PROFILE_FILE"
   echo '# APIDACS' >> "$PROFILE_FILE"
@@ -165,14 +181,13 @@ if ! grep -q 'APIDACS' "$PROFILE_FILE" 2>/dev/null; then
 fi
 export PATH="$BIN_DIR:$PATH"
 
-echo "  Installed to $INSTALL_DIR"
+log "Installed to $INSTALL_DIR"
 
-# --- Step 4: Create desktop icon ---
-echo "[4/5] Creating desktop shortcut..."
+# --- Step 4: Create desktop shortcut + application-menu entry ---------------
+echo "[4/6] Creating application launcher..."
 DESKTOP_DIR="$HOME/Desktop"
-mkdir -p "$DESKTOP_DIR"
 APPS_DIR="$HOME/.local/share/applications"
-mkdir -p "$APPS_DIR"
+mkdir -p "$DESKTOP_DIR" "$APPS_DIR"
 
 ICON_SRC="$PACKAGE_ROOT/assets/icons/icon.png"
 ICON_DEST="$HOME/.local/share/icons/hicolor/512x512/apps/apidacs.png"
@@ -181,28 +196,23 @@ if [ -f "$ICON_SRC" ]; then
   cp "$ICON_SRC" "$ICON_DEST"
 fi
 
-cat > "$DESKTOP_DIR/apidacs.desktop" <<EOF
+write_desktop_entry() {
+  local target="$1"
+  cat > "$target" <<EOF
 [Desktop Entry]
 Type=Application
 Name=APIDACS
-Comment=APIDACS v1.0.0 - Code Integrity Workbench
-Exec=bash -c '$BIN_DIR/apidacs serve --port 3400 --desktop --open'
+Comment=APIDACS v${VERSION} - Code Integrity Workbench
+Exec=$BIN_DIR/apidacs serve --port ${PORT} --desktop --open
 Icon=apidacs
 Terminal=false
 Categories=Development;Utility;
 EOF
-chmod +x "$DESKTOP_DIR/apidacs.desktop"
+  chmod 755 "$target"
+}
 
-cat > "$APPS_DIR/apidacs.desktop" <<EOF
-[Desktop Entry]
-Type=Application
-Name=APIDACS
-Comment=APIDACS v1.0.0 - Code Integrity Workbench
-Exec=bash -c '$BIN_DIR/apidacs serve --port 3400 --desktop --open'
-Icon=apidacs
-Terminal=false
-Categories=Development;Utility;
-EOF
+write_desktop_entry "$DESKTOP_DIR/apidacs.desktop"
+write_desktop_entry "$APPS_DIR/apidacs.desktop"
 
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
   gtk-update-icon-cache "$HOME/.local/share/icons/hicolor" 2>/dev/null || true
@@ -210,43 +220,69 @@ fi
 if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database "$APPS_DIR" 2>/dev/null || true
 fi
+log "Launcher created (desktop + application menu)."
 
-echo "  Desktop icon created."
+# --- Step 5: Start backend (reuse if already running) -----------------------
+echo "[5/6] Starting APIDACS backend..."
 
-# --- Step 5: Start server + open GUI ---
-echo "[5/5] Starting APIDACS GUI..."
-PORT=3400
-URL="http://127.0.0.1:$PORT"
-
-nohup "$BIN_DIR/apidacs" serve --port "$PORT" --desktop > "$INSTALL_DIR/server.log" 2>&1 &
-SERVER_PID=$!
-echo "  Server PID: $SERVER_PID"
-
-echo "  Waiting for APIDACS to start..."
-READY=0
-for i in $(seq 1 30); do
-  sleep 0.5
-  if curl -sf "$URL/api/health" >/dev/null 2>&1; then
-    READY=1
-    break
-  fi
-done
-
-if [ "$READY" = "1" ]; then
-  echo "  APIDACS ready at $URL"
-  if command -v xdg-open >/dev/null 2>&1; then
-    xdg-open "$URL"
-  elif command -v gnome-open >/dev/null 2>&1; then
-    gnome-open "$URL"
-  else
-    echo "  Open $URL in your browser."
-  fi
+# Detect an already-running instance and reuse it (no duplicate backends).
+if curl -sf "$URL/api/health" >/dev/null 2>&1; then
+  log "APIDACS is already running at $URL — reusing existing instance."
 else
-  echo "  Server did not respond in time. Open $URL manually." >&2
+  # Start the backend detached from this installer.
+  nohup "$BIN_DIR/apidacs" serve --port "$PORT" --desktop > "$INSTALL_DIR/server.log" 2>&1 &
+  SERVER_PID=$!
+  echo "$SERVER_PID" > "$INSTALL_DIR/apidacs.pid"
+  log "Server PID: $SERVER_PID"
+
+  # Wait for the backend to become ready.
+  READY=0
+  for i in $(seq 1 60); do
+    if curl -sf "$URL/api/health" >/dev/null 2>&1; then
+      READY=1
+      break
+    fi
+    sleep 0.5
+  done
+
+  if [ "$READY" != "1" ]; then
+    err "APIDACS backend did not respond at $URL within 30 seconds."
+    err "See $INSTALL_DIR/server.log for details."
+    exit 1
+  fi
+  log "APIDACS backend ready at $URL"
+fi
+
+# --- Step 6: Open GUI + validate --------------------------------------------
+echo "[6/6] Validating installation and opening GUI..."
+VALID=0
+if curl -sf "$URL/api/health" >/dev/null 2>&1; then
+  VALID=1
+else
+  err "APIDACS backend is not responding at $URL."
+  exit 1
+fi
+
+if [ ! -x "$BIN_DIR/apidacs" ] || [ ! -f "$LIB_DIR/server.cjs" ] || [ ! -f "$INSTALL_DIR/web/index.html" ]; then
+  err "Installed APIDACS files are missing or incomplete."
+  exit 1
+fi
+
+log "Installation validated: backend + GUI are running at $URL"
+
+if command -v xdg-open >/dev/null 2>&1; then
+  xdg-open "$URL" >/dev/null 2>&1 || true
+elif command -v gnome-open >/dev/null 2>&1; then
+  gnome-open "$URL" >/dev/null 2>&1 || true
+else
+  log "Open $URL in your browser."
 fi
 
 echo ""
 echo "================================================"
-echo "  APIDACS installation complete!"
-echo "  Launch anytime: double-click the APIDACS desktop icon"
+echo "  APIDACS v${VERSION} installation complete!"
+echo "  Backend:  $URL"
+echo "  GUI:      $URL"
+echo "  Launch:   double-click the APIDACS desktop icon"
+echo "  Location: $INSTALL_DIR"
 echo "================================================"

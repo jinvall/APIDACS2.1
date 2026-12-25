@@ -1,21 +1,27 @@
 #!/usr/bin/env python3
-"""APIDACS v2.1 macOS Installer — actually installs and launches APIDACS.
+"""APIDACS v2.1 macOS Installer — installs and launches APIDACS.
 
-Run:  python3 installers/macos/install.py
+Run:  python3 installers/macos/install.py   (or double-click install-macos.command)
+The installed application lives in ~/Library/Application Support/APIDACS and
+APIDACS.app in /Applications, and does not depend on this repository.
 """
 
 import os
 import shutil
 import subprocess
 import sys
-import urllib.request
 import tarfile
+import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 PACKAGE_NAME = "APIDACS"
 FULL_NAME = "Automated Project Integrity, Dependancy Tracker & Agent Compliance System"
 VERSION = "2.1.0"
 MIN_NODE = (22, 5, 0)
+PORT = 3400
+URL = f"http://127.0.0.1:{PORT}"
 
 ICON_PNG = "assets/icons/icon.png"
 ICON_ICNS = "assets/icons/icon.icns"
@@ -26,6 +32,10 @@ ICON_ICNS = "assets/icons/icon.icns"
 
 def log(msg: str):
     print(f"[APIDACS] {msg}", flush=True)
+
+
+def err(msg: str):
+    print(f"[APIDACS ERROR] {msg}", file=sys.stderr, flush=True)
 
 
 def run(cmd, **kw):
@@ -67,7 +77,7 @@ def install_node_macos() -> bool:
     # 2) official binary tarball
     arch = os.uname().machine
     node_arch = "arm64" if arch in ("arm64", "aarch64") else "x64"
-    url = (f"https://nodejs.org/dist/v22.12.0/node-v22.12.0-darwin-{node_arch}.tar.xz")
+    url = f"https://nodejs.org/dist/v22.12.0/node-v22.12.0-darwin-{node_arch}.tar.xz"
     import tempfile
     tmp = Path(tempfile.mkdtemp(prefix="apidacs-node-"))
     tarball = tmp / "node.tar.xz"
@@ -75,19 +85,34 @@ def install_node_macos() -> bool:
     try:
         urllib.request.urlretrieve(url, tarball)
     except Exception as e:
-        log(f"Download failed: {e}")
+        err(f"Download failed: {e}")
         return False
 
-    with tarfile.open(tarball, "r:xz") as tf:
-        tf.extractall(tmp)
-    node_dir = next(p for p in tmp.iterdir() if p.is_dir() and p.name.startswith("node-v"))
-    node_bin = node_dir / "bin"
+    try:
+        with tarfile.open(tarball, "r:xz") as tf:
+            tf.extractall(tmp)
+    except Exception as e:
+        err(f"Failed to extract Node.js tarball: {e}")
+        return False
+
+    node_dirs = [p for p in tmp.iterdir() if p.is_dir() and p.name.startswith("node-v")]
+    if not node_dirs:
+        err("Node.js tarball did not contain a node-v* directory.")
+        return False
+    node_bin = node_dirs[0] / "bin"
     install_bin = Path("/usr/local/bin")
     if not os.access(install_bin, os.W_OK):
         install_bin = Path.home() / ".local" / "bin"
         install_bin.mkdir(parents=True, exist_ok=True)
-    (install_bin / "node").symlink_to(node_bin / "node")
-    (install_bin / "npm").symlink_to(node_bin / "npm")
+    for name in ("node", "npm"):
+        link = install_bin / name
+        try:
+            if link.exists() or link.is_symlink():
+                link.unlink()
+            link.symlink_to(node_bin / name)
+        except Exception as e:
+            err(f"Could not symlink {name}: {e}")
+            return False
     os.environ["PATH"] = str(install_bin) + os.pathsep + os.environ.get("PATH", "")
     return node_ok()
 
@@ -95,8 +120,8 @@ def install_node_macos() -> bool:
 def ensure_node() -> str:
     if not node_ok():
         if not install_node_macos():
-            log("ERROR: Could not install Node.js >= 22.5.0 automatically.")
-            log("Install Node.js from https://nodejs.org/ and re-run this installer.")
+            err("Could not install Node.js >= 22.5.0 automatically.")
+            err("Install Node.js from https://nodejs.org/ and re-run this installer.")
             sys.exit(1)
     return which("node") or "node"
 
@@ -113,7 +138,7 @@ def npm_install_build(repo_root: Path):
 
 
 # ---------------------------------------------------------------------------
-# install files
+# install files (fixed location; preserves user data)
 # ---------------------------------------------------------------------------
 
 def install_files(repo_root: Path):
@@ -122,8 +147,6 @@ def install_files(repo_root: Path):
     bin_dir = install_dir / "bin"
     lib_dir = install_dir / "dist-cli"
     web_src = repo_root / "dist"
-    if not (web_src / "index.html").exists():
-        web_src = repo_root / "web"
 
     install_dir.mkdir(parents=True, exist_ok=True)
     bin_dir.mkdir(parents=True, exist_ok=True)
@@ -144,7 +167,6 @@ def install_files(repo_root: Path):
     wrapper.write_text("#!/usr/bin/env bash\nexec node --no-warnings \"" + str(lib_dir / "apidacs.cjs") + "\" \"$@\"\n")
     wrapper.chmod(0o755)
 
-    # PATH in shell profile
     profile = Path.home() / (".zprofile" if (Path.home() / ".zprofile").exists() else ".bash_profile")
     line = f'export PATH="{bin_dir}:$PATH"  # APIDACS'
     if not profile.exists() or line not in profile.read_text():
@@ -156,7 +178,7 @@ def install_files(repo_root: Path):
 
 
 # ---------------------------------------------------------------------------
-# .app bundle + desktop (Dock)
+# .app bundle
 # ---------------------------------------------------------------------------
 
 def create_app_bundle(install_dir: Path, bin_dir: Path, icon_src: Path):
@@ -169,17 +191,13 @@ def create_app_bundle(install_dir: Path, bin_dir: Path, icon_src: Path):
     (app_dir / "Contents" / "Resources").mkdir(parents=True, exist_ok=True)
 
     executable = app_dir / "Contents" / "MacOS" / "APIDACS"
-    executable.write_text(f"#!/usr/bin/env bash\nexec \"{bin_dir / 'apidacs'}\" serve --port 3400 --desktop --open\n")
+    executable.write_text(f"#!/usr/bin/env bash\nexec \"{bin_dir / 'apidacs'}\" serve --port {PORT} --desktop --open\n")
     executable.chmod(0o755)
 
     icon_line = ""
-    if icon_src.exists():
-        # convert png -> icns if icns missing; fallback to png reference
-        icns_dest = app_dir / "Contents" / "Resources" / "icon.icns"
-        if not icns_dest.exists() and (repo_root := Path(__file__).resolve().parent).joinpath("assets/icons/icon.icns").exists():
-            shutil.copy2(repo_root.joinpath("assets/icons/icon.icns"), icns_dest)
-        if icns_dest.exists():
-            icon_line = '<key>CFBundleIconFile</key><string>icon.icns</string>'
+    if (repo_root := Path(__file__).resolve().parent).joinpath(ICON_ICNS).exists():
+        shutil.copy2(repo_root.joinpath(ICON_ICNS), app_dir / "Contents" / "Resources" / "icon.icns")
+        icon_line = '<key>CFBundleIconFile</key><string>icon.icns</string>'
 
     plist = f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -196,30 +214,34 @@ def create_app_bundle(install_dir: Path, bin_dir: Path, icon_src: Path):
 </plist>
 """
     (app_dir / "Contents" / "Info.plist").write_text(plist)
-
-    # add to Dock via lsregister-ish (best effort)
-    try:
-        subprocess.run(["open", "-a", str(app_dir)], capture_output=True)
-    except Exception:
-        pass
     return app_dir
 
 
 # ---------------------------------------------------------------------------
-# launch + purchase key
+# backend start / reuse / health
 # ---------------------------------------------------------------------------
 
-def start_server(bin_dir: Path, port: int = 3400):
-    log(f"Starting APIDACS server on port {port}...")
+def is_running() -> bool:
+    import urllib.request
+    try:
+        urllib.request.urlopen(URL + "/api/health", timeout=1)
+        return True
+    except Exception:
+        return False
+
+
+def start_server(bin_dir: Path, install_dir: Path):
+    log(f"Starting APIDACS server on port {PORT}...")
     proc = subprocess.Popen(
-        [str(bin_dir / "apidacs"), "serve", "--port", str(port), "--desktop"],
+        [str(bin_dir / "apidacs"), "serve", "--port", str(PORT), "--desktop"],
         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         start_new_session=True,
     )
+    (install_dir / "apidacs.pid").write_text(str(proc.pid) + "\n")
     return proc
 
 
-def wait_ready(port: int, tries: int = 30):
+def wait_ready(port: int, tries: int = 60) -> bool:
     import urllib.request, time
     url = f"http://127.0.0.1:{port}/api/health"
     for _ in range(tries):
@@ -235,21 +257,26 @@ def open_browser(url: str):
     subprocess.run(["open", url], check=False)
 
 
-def purchase_key_prompt():
-    print("\n" + "=" * 50)
-    print("  APIDACS v2.1 — Purchase / License Key")
-    print("=" * 50)
-    print("Enter your purchase key to unlock premium features,")
-    print("or press Enter to continue in FREE mode.")
-    key = input("Purchase key: ").strip()
-    store = Path.home() / "Library" / "Application Support" / "APIDACS" / "license.key"
-    store.parent.mkdir(parents=True, exist_ok=True)
-    store.write_text(key + "\n")
-    if key:
-        log("Purchase key saved.")
-    else:
-        log("Running in FREE mode.")
-    print("=" * 50 + "\n")
+# ---------------------------------------------------------------------------
+# validation
+# ---------------------------------------------------------------------------
+
+def validate(install_dir: Path, bin_dir: Path, lib_dir: Path) -> list[str]:
+    problems = []
+    checks = [
+        (bin_dir / "apidacs", "launcher"),
+        (lib_dir / "apidacs.cjs", "CLI bundle"),
+        (lib_dir / "server.cjs", "server bundle"),
+        (install_dir / "web" / "index.html", "GUI static files"),
+    ]
+    for path, label in checks:
+        if not path.exists():
+            problems.append(f"missing {label}: {path}")
+    try:
+        urllib.request.urlopen(URL + "/api/health", timeout=2)
+    except Exception:
+        problems.append(f"backend not responding at {URL}")
+    return problems
 
 
 # ---------------------------------------------------------------------------
@@ -266,29 +293,38 @@ def main():
     print(f"{'=' * 50}\n")
 
     node = ensure_node()
-    log(f"Node.js ready: {node}")
+    log(f"Node.js ready")
 
     npm_install_build(repo_root)
     install_dir, bin_dir, lib_dir = install_files(repo_root)
     app_dir = create_app_bundle(install_dir, bin_dir, icon_src)
 
-    proc = start_server(bin_dir)
-    try:
-        if wait_ready(3400):
-            log("APIDACS server ready at http://127.0.0.1:3400")
-            open_browser("http://127.0.0.1:3400")
-        else:
-            log("Server did not respond in time. Open http://127.0.0.1:3400 manually.")
-    finally:
-        pass
+    if is_running():
+        log(f"APIDACS is already running at {URL} — reusing existing instance.")
+    else:
+        proc = start_server(bin_dir, install_dir)
+        if not wait_ready(PORT):
+            err(f"APIDACS backend did not respond at {URL} in time.")
+            err(f"See {install_dir / 'server.log'} for details.")
+            sys.exit(1)
+        log(f"APIDACS server ready at {URL}")
 
-    purchase_key_prompt()
+    problems = validate(install_dir, bin_dir, lib_dir)
+    if problems:
+        err("Installation validation failed:")
+        for p in problems:
+            err(f"  - {p}")
+        sys.exit(1)
+    log("Installation validated: backend + GUI are running at " + URL)
 
-    print("\nAPIDACS is installed and running.")
-    print("App: /Applications/APIDACS.app")
-    print("GUI: http://127.0.0.1:3400")
+    open_browser(URL)
+
+    print(f"\nAPIDACS v{VERSION} installed and running.")
+    print(f"GUI: {URL}")
+    print(f"App: {app_dir}")
     print("CLI: apidacs --help")
-    print("\nExiting installer. APIDACS continues to run in the background.")
+    print("Installed at: " + str(install_dir))
+    print("Exiting installer. APIDACS continues to run in the background.")
     sys.exit(0)
 
 

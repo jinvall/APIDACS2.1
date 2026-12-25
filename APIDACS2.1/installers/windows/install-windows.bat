@@ -5,7 +5,7 @@ setlocal enabledelayedexpansion
 
 echo.
 echo ============================================
-echo   APIDACS v1.0.0 - One-Click Installer
+echo   APIDACS v2.1.0 - One-Click Installer
 echo ============================================
 echo.
 

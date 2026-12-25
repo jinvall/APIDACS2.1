@@ -1,9 +1,43 @@
 # Variable & Configuration Lifecycle Registry
 
-Total tracked variables: 1855
+Total tracked variables: 1889
 
 | Name | File | Type | Mutability | Lifecycle Stage | Reads | Log-Only | Confidence |
 |---|---|---|---|---|---:|---:|---|
+| `PACKAGE_NAME` | `install-linux.py:18` | `dynamic` | `let` | `UNRESOLVED` | 0 | 0 | `INFERRED` |
+| `FULL_NAME` | `install-linux.py:19` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `VERSION` | `install-linux.py:20` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `MIN_NODE` | `install-linux.py:21` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `ICON_PNG` | `install-linux.py:23` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `PACKAGE_NAME` | `install-macos.py:15` | `dynamic` | `let` | `UNRESOLVED` | 0 | 0 | `INFERRED` |
+| `FULL_NAME` | `install-macos.py:16` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `VERSION` | `install-macos.py:17` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `MIN_NODE` | `install-macos.py:18` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `ICON_PNG` | `install-macos.py:20` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `ICON_ICNS` | `install-macos.py:21` | `dynamic` | `let` | `UNRESOLVED` | 0 | 0 | `INFERRED` |
+| `PACKAGE_NAME` | `install-windows.py:18` | `dynamic` | `let` | `UNRESOLVED` | 0 | 0 | `INFERRED` |
+| `FULL_NAME` | `install-windows.py:19` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `VERSION` | `install-windows.py:20` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `MIN_NODE` | `install-windows.py:21` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `ICON_PNG` | `install-windows.py:23` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `ICON_ICO` | `install-windows.py:24` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `PACKAGE_NAME` | `installers/linux/install.py:18` | `dynamic` | `let` | `UNRESOLVED` | 0 | 0 | `INFERRED` |
+| `FULL_NAME` | `installers/linux/install.py:19` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `VERSION` | `installers/linux/install.py:20` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `MIN_NODE` | `installers/linux/install.py:21` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `ICON_PNG` | `installers/linux/install.py:23` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `PACKAGE_NAME` | `installers/macos/install.py:15` | `dynamic` | `let` | `UNRESOLVED` | 0 | 0 | `INFERRED` |
+| `FULL_NAME` | `installers/macos/install.py:16` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `VERSION` | `installers/macos/install.py:17` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `MIN_NODE` | `installers/macos/install.py:18` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `ICON_PNG` | `installers/macos/install.py:20` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `ICON_ICNS` | `installers/macos/install.py:21` | `dynamic` | `let` | `UNRESOLVED` | 0 | 0 | `INFERRED` |
+| `PACKAGE_NAME` | `installers/windows/install.py:18` | `dynamic` | `let` | `UNRESOLVED` | 0 | 0 | `INFERRED` |
+| `FULL_NAME` | `installers/windows/install.py:19` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `VERSION` | `installers/windows/install.py:20` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `MIN_NODE` | `installers/windows/install.py:21` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `ICON_PNG` | `installers/windows/install.py:23` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
+| `ICON_ICO` | `installers/windows/install.py:24` | `dynamic` | `let` | `READ` | 1 | 0 | `INFERRED` |
 | `__dirname` | `scripts/build-cli.mjs:7` | `inferred` | `const` | `CONSUMED` | 1 | 0 | `CONFIRMED` |
 | `rootDir` | `scripts/build-cli.mjs:8` | `inferred` | `const` | `CONSUMED` | 3 | 0 | `CONFIRMED` |
 | `outDir` | `scripts/build-cli.mjs:9` | `inferred` | `const` | `CONSUMED` | 6 | 0 | `CONFIRMED` |

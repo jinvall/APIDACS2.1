@@ -2,21 +2,21 @@
 
 - **Project:** `APIDACS2.1`
 - **Enforcement Mode:** `MONITOR`
-- **Last Scan ID:** `scan_fda87d7efccf042c`
-- **Last Scan Revision:** `3a61af7` (main)
-- **Scan Timestamp:** `2026-12-24T23:55:55.518Z`
+- **Last Scan ID:** `scan_812fb6041aaed875`
+- **Last Scan Revision:** `81711d5` (main)
+- **Scan Timestamp:** `2026-12-25T02:10:18.417Z`
 
 ## Registry Totals
 
 | Metric | Count |
 |---|---:|
-| Source Files | 60 |
-| Tracked Variables | 1855 |
-| Tracked Functions | 346 |
+| Source Files | 67 |
+| Tracked Variables | 1889 |
+| Tracked Functions | 434 |
 | Tracked Types | 211 |
 | Feature Bindings | 190 |
-| Dependency Edges | 4630 |
-| Open Findings | 0 |
+| Dependency Edges | 4636 |
+| Open Findings | 8 |
 | Closed Findings | 0 |
 
 ## Governing Principle
