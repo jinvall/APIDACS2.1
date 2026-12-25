@@ -236,22 +236,22 @@
     <script>
       const PLATFORMS = {
         windows: { 
-          file: 'installers/windows/install.py', 
-          oneLiner: `iwr -Uri installers\\windows\\install.py -OutFile install.py; python install.py`,
+          file: 'install-windows.py', 
+          oneLiner: `copy install-windows.py install.py && python install.py`,
           label: 'Windows',
           note: 'PowerShell one-liner',
           port: 3400
         },
         macos: { 
-          file: 'installers/macos/install.py', 
-          oneLiner: `curl -fsSL installers/macos/install.py -o install.py && chmod +x install.py && python3 install.py`,
+          file: 'install-macos.py', 
+          oneLiner: `cp install-macos.py install.py && chmod +x install.py && python3 install.py`,
           label: 'macOS',
           note: 'Terminal one-liner',
           port: 3400
         },
         linux: { 
-          file: 'installers/linux/install.py', 
-          oneLiner: `curl -fsSL installers/linux/install.py -o install.py && chmod +x install.py && python3 install.py`,
+          file: 'install-linux.py', 
+          oneLiner: `cp install-linux.py install.py && chmod +x install.py && python3 install.py`,
           label: 'Linux',
           note: 'Terminal one-liner',
           port: 3400
