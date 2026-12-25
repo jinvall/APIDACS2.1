@@ -1,11 +1,9 @@
 @echo off
-cd /d "%~dp0"
+cd /d "%~dp0APIDACS2.1"
 title APIDACS Installer - Windows
 echo.
 echo ============================================
 echo   APIDACS v2.1 - Windows Installer
-echo   Automated Project Integrity, Dependancy
-echo   Tracker & Agent Compliance System
 echo ============================================
 echo.
 echo Installing everything... please wait.

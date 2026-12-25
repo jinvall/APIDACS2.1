@@ -1,10 +1,8 @@
 #!/bin/bash
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/APIDACS2.1"
 clear
 echo "============================================"
 echo "  APIDACS v2.1 - macOS Installer"
-echo "  Automated Project Integrity, Dependancy"
-echo "  Tracker & Agent Compliance System"
 echo "============================================"
 echo ""
 echo "Installing everything... please wait."
