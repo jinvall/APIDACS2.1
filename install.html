@@ -194,21 +194,33 @@
 
     <script>
       const PLATFORMS = {
-        windows: { file: 'installers/windows/install.py', cmd: 'python installers\\windows\\install.py', steps: [
-          'Double-click the downloaded install.py (or run the command below in PowerShell)',
-          'The installer installs Node.js if needed, builds APIDACS, adds a desktop icon',
-          'When finished: Run APIDACS &rarr; enter purchase key &rarr; Exit'
-        ]},
-        macos: { file: 'installers/macos/install.py', cmd: 'python3 installers/macos/install.py', steps: [
-          'Double-click the downloaded install.py, or run the command below in Terminal',
-          'The installer installs Node.js if needed, builds APIDACS, creates APIDACS.app',
-          'When finished: Run APIDACS &rarr; enter purchase key &rarr; Exit'
-        ]},
-        linux: { file: 'installers/linux/install.py', cmd: 'python3 installers/linux/install.py', steps: [
-          'Double-click the downloaded install.py, or run the command below in Terminal',
-          'The installer installs Node.js if needed, builds APIDACS, adds a desktop icon',
-          'When finished: Run APIDACS &rarr; enter purchase key &rarr; Exit'
-        ]}
+        windows: { 
+          file: 'installers/windows/install.py', 
+          oneLiner: `iwr -Uri installers\\windows\\install.py -OutFile install.py; python install.py`,
+          steps: [
+            'Open PowerShell in the APIDACS folder',
+            'Paste and run the command below — it downloads, runs, and launches APIDACS',
+            'When finished: Run APIDACS &rarr; enter purchase key &rarr; Exit'
+          ]
+        },
+        macos: { 
+          file: 'installers/macos/install.py', 
+          oneLiner: `curl -fsSL installers/macos/install.py -o install.py && chmod +x install.py && python3 install.py`,
+          steps: [
+            'Open Terminal in the APIDACS folder',
+            'Paste and run the command below — it downloads, chmods, runs, and launches APIDACS',
+            'When finished: Run APIDACS &rarr; enter purchase key &rarr; Exit'
+          ]
+        },
+        linux: { 
+          file: 'installers/linux/install.py', 
+          oneLiner: `curl -fsSL installers/linux/install.py -o install.py && chmod +x install.py && python3 install.py`,
+          steps: [
+            'Open Terminal in the APIDACS folder',
+            'Paste and run the command below — it downloads, chmods, runs, and launches APIDACS',
+            'When finished: Run APIDACS &rarr; enter purchase key &rarr; Exit'
+          ]
+        }
       };
 
       function detectOS() {
@@ -242,17 +254,9 @@
         const openBtn = document.getElementById('modal-open');
 
         title.textContent = 'APIDACS ' + platform.charAt(0).toUpperCase() + platform.slice(1) + ' Installer';
-        body.textContent = 'Downloading ' + info.file + '. Once downloaded, run it — the installer handles Node.js, builds APIDACS, adds a desktop icon, and launches the GUI.';
-        code.textContent = info.cmd;
+        body.textContent = 'Copy and paste the command below into Terminal (macOS/Linux) or PowerShell (Windows). It downloads, makes the installer executable, runs it, and launches APIDACS — all in one step.';
+        code.textContent = info.oneLiner;
         steps.innerHTML = info.steps.map(s => '<li>' + s + '</li>').join('');
-
-        // download the installer
-        const a = document.createElement('a');
-        a.href = info.file;
-        a.download = info.file.split('/').pop();
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
 
         copyBtn.onclick = () => {
           navigator.clipboard.writeText(info.cmd).then(() => {
