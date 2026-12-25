@@ -1,8 +1,8 @@
 [Desktop Entry]
 Name=Install APIDACS (Linux)
 Comment=One-click installer for APIDACS v2.1
-Exec=bash -c 'cd "$(dirname "%k")/APIDACS2.1" && python3 install-linux.py'
-Icon=APIDACS2.1/assets/icons/icon.png
+Exec=bash APIDACS2.1/launch-linux.sh
+Icon=/home/jason/APIDACS2.1/APIDACS2.1/assets/icons/icon.png
 Type=Application
 Terminal=true
 Categories=Development;
