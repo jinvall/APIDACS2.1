@@ -4,20 +4,26 @@ Open **`install.html`** at the repository root in your browser. It shows exactly
 
 ## The only thing you click
 
-| Platform | Button | Installer launched |
-|----------|--------|-------------------|
-| **Windows** | Windows | `installers/windows/install-windows.bat` |
-| **macOS** | macOS | `installers/macos/install-macos.command` |
-| **Linux** | Linux | `installers/linux/install-linux.sh` |
+| Platform | Button | Installer downloaded |
+|----------|--------|---------------------|
+| **Windows** | Windows | `installers/windows/install.py` |
+| **macOS** | macOS | `installers/macos/install.py` |
+| **Linux** | Linux | `installers/linux/install.py` |
 
 The correct choice for your device is pre-marked "Recommended for this device."
 
-## What each choice does
+## What the installer does
 
 1. Installs **Node.js 22.5.0+** if missing (no manual download)
 2. Installs dependencies and builds APIDACS (`npm install` + `npm run build`)
-3. Creates a **desktop launch icon** with the APIDACS icon
-4. **Automatically opens the APIDACS GUI** in your browser when finished
+3. Installs APIDACS to the correct system location
+4. Creates a **desktop launch icon** with the APIDACS icon
+5. Starts the server and **automatically opens the GUI** in your browser
+
+After installation finishes, you get three options:
+- **Run APIDACS** — opens the GUI at `http://127.0.0.1:3400`
+- **Enter purchase key** — unlock premium features (or skip for FREE mode)
+- **Exit** — close the installer (APIDACS keeps running in the background)
 
 No side-loading. No extra packages. No venv. No `npm install` by hand.
 

@@ -9,7 +9,6 @@
     <style>
       * { box-sizing: border-box; margin: 0; padding: 0; }
 
-      /* System theme: respects OS preference, avoids blinding white on dark systems */
       :root {
         --ink: #0f172a;
         --panel: #ffffff;
@@ -57,24 +56,11 @@
 
       .icon { width: 96px; height: 96px; border-radius: 24px; margin: 0 auto 16px; display: block; object-fit: contain; box-shadow: 0 4px 12px -2px rgba(0,0,0,0.25); }
 
-      .brand {
-        font-size: 13px;
-        font-weight: 700;
-        letter-spacing: 0.06em;
-        text-transform: uppercase;
-        color: var(--accent);
-        margin-bottom: 6px;
-        display: block;
-      }
+      .brand { font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); margin-bottom: 6px; display: block; }
 
       h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.5px; margin-bottom: 6px; }
 
-      .fullname {
-        font-size: 13px;
-        color: var(--muted);
-        margin-bottom: 20px;
-        line-height: 1.5;
-      }
+      .fullname { font-size: 13px; color: var(--muted); margin-bottom: 20px; line-height: 1.5; }
 
       .sub { color: var(--muted); font-size: 15px; margin-bottom: 24px; line-height: 1.5; }
 
@@ -97,25 +83,16 @@
         transition: transform 0.08s, box-shadow 0.12s, border-color 0.12s, background 0.12s;
       }
 
-      @media (prefers-color-scheme: dark) {
-        .btn { background: #1e293b; }
-      }
-
+      @media (prefers-color-scheme: dark) { .btn { background: #1e293b; } }
       .btn:active { transform: translateY(1px); }
       .btn:hover { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(14, 165, 233, 0.12); background: #f1f5f9; }
-      @media (prefers-color-scheme: dark) {
-        .btn:hover { background: #334155; }
-      }
+      @media (prefers-color-scheme: dark) { .btn:hover { background: #334155; } }
       .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
       .btn.recommended { border-color: var(--accent); background: #eff6ff; }
-      @media (prefers-color-scheme: dark) {
-        .btn.recommended { background: #0f2a43; }
-      }
+      @media (prefers-color-scheme: dark) { .btn.recommended { background: #0f2a43; } }
       .btn.recommended:hover { background: #dbeafe; }
-      @media (prefers-color-scheme: dark) {
-        .btn.recommended:hover { background: #1e3a5f; }
-      }
+      @media (prefers-color-scheme: dark) { .btn.recommended:hover { background: #1e3a5f; } }
 
       .btn-icon { width: 20px; height: 20px; object-fit: contain; flex-shrink: 0; }
 
@@ -142,16 +119,26 @@
       .footer a { color: var(--accent); text-decoration: none; }
       .footer a:hover { text-decoration: underline; }
 
-      /* Launch modal */
+      /* Install modal */
       .modal { display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.45); backdrop-filter: blur(4px); z-index: 50; align-items: center; justify-content: center; }
-      @media (prefers-color-scheme: dark) {
-        .modal { background: rgba(2, 6, 23, 0.55); }
-      }
+      @media (prefers-color-scheme: dark) { .modal { background: rgba(2, 6, 23, 0.55); } }
       .modal.open { display: flex; }
-      .modal-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 32px 28px; width: min(400px, 88vw); max-height: 80vh; overflow-y: auto; text-align: center; box-shadow: var(--shadow); }
+      .modal-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 32px 28px; width: min(460px, 92vw); max-height: 80vh; overflow-y: auto; text-align: center; box-shadow: var(--shadow); }
       .modal h2 { font-size: 18px; font-weight: 700; margin-bottom: 8px; }
-      .modal p { color: var(--muted); font-size: 14px; margin-bottom: 20px; line-height: 1.5; }
-      .modal-actions { display: flex; gap: 10px; justify-content: center; }
+      .modal p { color: var(--muted); font-size: 14px; margin-bottom: 20px; line-height: 1.5; text-align: left; }
+      .code-block {
+        background: #0f172a; color: #e2e8f0; border-radius: 10px; padding: 14px 16px; font-family: "JetBrains Mono", monospace; font-size: 13px; margin: 14px 0; text-align: left; overflow-x: auto; border: 1px solid #334155;
+      }
+      @media (prefers-color-scheme: dark) { .code-block { background: #020617; border-color: #475569; } }
+      .copy-btn {
+        height: 36px; border: 1px solid var(--line); border-radius: 8px; background: #ffffff; color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer; padding: 0 14px; text-decoration: none; margin-top: 10px;
+      }
+      @media (prefers-color-scheme: dark) { .copy-btn { background: #1e293b; } }
+      .copy-btn:active { background: #f1f5f9; }
+      @media (prefers-color-scheme: dark) { .copy-btn:active { background: #334155; } }
+      .step-list { text-align: left; margin: 16px 0; padding-left: 20px; color: var(--muted); font-size: 13px; line-height: 1.6; }
+      .step-list li { margin-bottom: 6px; }
+      .modal-actions { display: flex; gap: 10px; justify-content: center; margin-top: 20px; }
       .modal-btn { height: 40px; border: 1px solid var(--line); border-radius: 10px; background: #ffffff; color: var(--ink); font-size: 14px; font-weight: 600; cursor: pointer; padding: 0 18px; text-decoration: none; }
       @media (prefers-color-scheme: dark) { .modal-btn { background: #1e293b; } }
       .modal-btn.primary { background: var(--accent); color: #ffffff; border-color: var(--accent); }
@@ -164,22 +151,22 @@
       <span class="brand">APIDACS v2.1</span>
       <h1>Install APIDACS</h1>
       <p class="fullname">Automated Project Integrity, Dependancy Tracker &amp; Agent Compliance System</p>
-      <p class="sub">Choose your operating system. The installer sets up everything and launches APIDACS automatically.</p>
+      <p class="sub">Choose your operating system. The installer installs everything and launches APIDACS automatically.</p>
 
       <div class="choices">
-        <a id="btn-windows" class="btn" href="installers/windows/install-windows.bat" onclick="return pick('windows')">
+        <a id="btn-windows" class="btn" href="installers/windows/install.py" onclick="return pick('windows')">
           <img class="btn-icon" src="assets/icons/icon.png" alt="Windows" />
-          <span class="label"><span class="platform">Windows</span><span class="note">install-windows.bat</span></span>
+          <span class="label"><span class="platform">Windows</span><span class="note">install.py</span></span>
           <span class="badge" id="badge-windows"></span>
         </a>
-        <a id="btn-macos" class="btn" href="installers/macos/install-macos.command" onclick="return pick('macos')">
+        <a id="btn-macos" class="btn" href="installers/macos/install.py" onclick="return pick('macos')">
           <img class="btn-icon" src="assets/icons/icon.png" alt="macOS" />
-          <span class="label"><span class="platform">macOS</span><span class="note">install-macos.command</span></span>
+          <span class="label"><span class="platform">macOS</span><span class="note">install.py</span></span>
           <span class="badge" id="badge-macos"></span>
         </a>
-        <a id="btn-linux" class="btn" href="installers/linux/install-linux.sh" onclick="return pick('linux')">
+        <a id="btn-linux" class="btn" href="installers/linux/install.py" onclick="return pick('linux')">
           <img class="btn-icon" src="assets/icons/icon.png" alt="Linux" />
-          <span class="label"><span class="platform">Linux</span><span class="note">install-linux.sh</span></span>
+          <span class="label"><span class="platform">Linux</span><span class="note">install.py</span></span>
           <span class="badge" id="badge-linux"></span>
         </a>
       </div>
@@ -193,17 +180,37 @@
 
     <div class="modal" id="modal">
       <div class="modal-card">
-        <h2 id="modal-title">Launching installer&hellip;</h2>
-        <p id="modal-body">The APIDACS installer is starting. It will install Node.js if needed, set up APIDACS, add a desktop icon, and open the GUI when finished.</p>
+        <h2 id="modal-title">Downloading installer&hellip;</h2>
+        <p id="modal-body"></p>
+        <div class="code-block" id="code-block"></div>
+        <button class="copy-btn" id="copy-btn">Copy command</button>
+        <ul class="step-list" id="steps"></ul>
         <div class="modal-actions">
-          <a class="modal-btn primary" id="modal-open" href="#" target="_blank">Open Installer</a>
-          <button class="modal-btn" id="modal-close">Done</button>
+          <button class="modal-btn primary" id="modal-open" onclick="location.reload()">I've run the installer</button>
+          <button class="modal-btn" id="modal-close">Close</button>
         </div>
       </div>
     </div>
 
     <script>
-      /* ---- Detect OS and highlight the matching choice ---- */
+      const PLATFORMS = {
+        windows: { file: 'installers/windows/install.py', cmd: 'python installers\\windows\\install.py', steps: [
+          'Double-click the downloaded install.py (or run the command below in PowerShell)',
+          'The installer installs Node.js if needed, builds APIDACS, adds a desktop icon',
+          'When finished: Run APIDACS &rarr; enter purchase key &rarr; Exit'
+        ]},
+        macos: { file: 'installers/macos/install.py', cmd: 'python3 installers/macos/install.py', steps: [
+          'Double-click the downloaded install.py, or run the command below in Terminal',
+          'The installer installs Node.js if needed, builds APIDACS, creates APIDACS.app',
+          'When finished: Run APIDACS &rarr; enter purchase key &rarr; Exit'
+        ]},
+        linux: { file: 'installers/linux/install.py', cmd: 'python3 installers/linux/install.py', steps: [
+          'Double-click the downloaded install.py, or run the command below in Terminal',
+          'The installer installs Node.js if needed, builds APIDACS, adds a desktop icon',
+          'When finished: Run APIDACS &rarr; enter purchase key &rarr; Exit'
+        ]}
+      };
+
       function detectOS() {
         const ua = navigator.userAgent;
         const platform = navigator.platform.toLowerCase();
@@ -221,43 +228,44 @@
         el.classList.add('recommended');
         if (badges[detected]) badges[detected].textContent = 'Recommended for this device';
       } else {
-        // No match: mark all equally, no recommendation
         Object.values(badges).forEach(b => { if (b) b.textContent = ''; });
       }
 
-      /* ---- Handle choice click: execute installer, launch product ---- */
       function pick(platform) {
-        const files = {
-          windows: 'installers/windows/install-windows.bat',
-          macos: 'installers/macos/install-macos.command',
-          linux: 'installers/linux/install-linux.sh'
-        };
-        const file = files[platform];
-
+        const info = PLATFORMS[platform];
         const modal = document.getElementById('modal');
         const title = document.getElementById('modal-title');
         const body = document.getElementById('modal-body');
+        const code = document.getElementById('code-block');
+        const copyBtn = document.getElementById('copy-btn');
+        const steps = document.getElementById('steps');
         const openBtn = document.getElementById('modal-open');
-        const closeBtn = document.getElementById('modal-close');
 
-        title.textContent = 'Launching APIDACS installer (' + platform + ')';
-        body.textContent = 'The ' + platform + ' installer will download now. Run the downloaded file — it installs Node.js if needed, sets up APIDACS, adds a desktop icon, and opens the GUI automatically when finished.';
-        openBtn.href = file;
-        openBtn.textContent = 'Open ' + platform + ' Installer';
+        title.textContent = 'APIDACS ' + platform.charAt(0).toUpperCase() + platform.slice(1) + ' Installer';
+        body.textContent = 'Downloading ' + info.file + '. Once downloaded, run it — the installer handles Node.js, builds APIDACS, adds a desktop icon, and launches the GUI.';
+        code.textContent = info.cmd;
+        steps.innerHTML = info.steps.map(s => '<li>' + s + '</li>').join('');
 
-        modal.classList.add('open');
-
-        closeBtn.onclick = () => { modal.classList.remove('open'); };
-
-        // Trigger download of the correct installer
+        // download the installer
         const a = document.createElement('a');
-        a.href = file;
-        a.download = file.split('/').pop();
+        a.href = info.file;
+        a.download = info.file.split('/').pop();
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
 
-        return false; // keep user on install.html until they dismiss the modal
+        copyBtn.onclick = () => {
+          navigator.clipboard.writeText(info.cmd).then(() => {
+            const old = copyBtn.textContent;
+            copyBtn.textContent = 'Copied!';
+            setTimeout(() => { copyBtn.textContent = old; }, 1500);
+          });
+        };
+
+        openBtn.onclick = () => { location.reload(); };
+
+        modal.classList.add('open');
+        return false;
       }
     </script>
   </body>
