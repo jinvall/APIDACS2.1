@@ -1,23 +1,25 @@
 # APIDACS One-Click Installers
 
-Double-click **`install.html`** at the repository root. It opens a window with exactly three choices — Windows, macOS, and Linux — all sharing the same APIDACS icon. Pick your operating system and the installer runs automatically.
+Open **`install.html`** at the repository root in your browser. It shows exactly three choices — Windows, macOS, and Linux — all with the same APIDACS icon. Click your operating system.
 
 ## The only thing you click
 
-| Platform | Button label | Installer launched |
-|----------|-------------|-------------------|
+| Platform | Button | Installer launched |
+|----------|--------|-------------------|
 | **Windows** | Windows | `installers/windows/install-windows.bat` |
 | **macOS** | macOS | `installers/macos/install-macos.command` |
 | **Linux** | Linux | `installers/linux/install-linux.sh` |
+
+The correct choice for your device is pre-marked "Recommended for this device."
 
 ## What each choice does
 
 1. Installs **Node.js 22.5.0+** if missing (no manual download)
 2. Installs dependencies and builds APIDACS (`npm install` + `npm run build`)
 3. Creates a **desktop launch icon** with the APIDACS icon
-4. **Automatically opens the APIDACS GUI** in your browser
+4. **Automatically opens the APIDACS GUI** in your browser when finished
 
-No side-loading. No extra packages. No venv. No `npm install` by hand. `requirements.txt` is a no-op confirmation (APIDACS is Node.js).
+No side-loading. No extra packages. No venv. No `npm install` by hand.
 
 ## Launching later
 

@@ -1,6 +1,6 @@
 # APIDACS User Manual — Install & Run (Noob-Friendly)
 
-Welcome to APIDACS v1.0.0. This guide walks you through installing and running APIDACS with no prior technical experience. You do **not** need to compile anything, download extra packages, or side-load software.
+Welcome to APIDACS v2.1 — Automated Project Integrity, Dependancy Tracker & Agent Compliance System. This guide walks you through installing and running APIDACS with no prior technical experience. You do **not** need to compile anything, download extra packages, or side-load software.
 
 ## Step 1: Open `install.html`
 
