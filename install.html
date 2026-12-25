@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>APIDACS Installer</title>
+    <meta name="description" content="APIDACS v1.0.0 one-click installer — choose your platform" />
+    <link rel="icon" type="image/png" href="assets/icons/icon.png" />
+    <style>
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      :root {
+        --ink: #0f172a;
+        --panel: #ffffff;
+        --muted: #64748b;
+        --line: #e2e8f0;
+        --accent: #0ea5e9;
+        --accent-hover: #0284c7;
+        --radius: 16px;
+        --shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+      }
+      html, body { height: 100%; }
+      body {
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        background: #f8fafc;
+        color: var(--ink);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .card {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        box-shadow: var(--shadow);
+        width: min(520px, 92vw);
+        padding: 40px 32px;
+        text-align: center;
+      }
+      .icon { width: 96px; height: 96px; border-radius: 24px; margin: 0 auto 20px; display: block; object-fit: contain; box-shadow: 0 4px 12px -2px rgba(0,0,0,0.15); }
+      h1 { font-size: 26px; font-weight: 700; letter-spacing: -0.5px; margin-bottom: 8px; }
+      p.sub { color: var(--muted); font-size: 15px; margin-bottom: 32px; line-height: 1.5; }
+      .choices { display: flex; flex-direction: column; gap: 12px; }
+      .btn {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 12px;
+        height: 56px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: #ffffff;
+        color: var(--ink);
+        font-size: 16px;
+        font-weight: 600;
+        cursor: pointer;
+        text-decoration: none;
+        transition: transform 0.08s, box-shadow 0.12s, border-color 0.12s;
+      }
+      .btn:active { transform: translateY(1px); }
+      .btn:hover { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(14, 165, 233, 0.12); }
+      .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+      .btn-icon { width: 20px; height: 20px; object-fit: contain; flex-shrink: 0; }
+      .label { text-align: left; }
+      .platform { font-weight: 600; }
+      .note { font-size: 12px; color: var(--muted); text-align: left; margin-top: 6px; }
+      .footer { margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; line-height: 1.5; }
+      .footer a { color: var(--accent); text-decoration: none; }
+      .footer a:hover { text-decoration: underline; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <img class="icon" src="assets/icons/icon.png" alt="APIDACS" />
+      <h1>Install APIDACS</h1>
+      <p class="sub">Choose your operating system. APIDACS installs everything you need — no extra downloads required.</p>
+
+      <div class="choices">
+        <a class="btn" href="installers/windows/install-windows.bat" onclick="launch('windows')">
+          <img class="btn-icon" src="assets/icons/icon.png" alt="Windows" />
+          <span class="label"><span class="platform">Windows</span><span class="note">install-windows.bat</span></span>
+        </a>
+        <a class="btn" href="installers/macos/install-macos.command" onclick="launch('macos')">
+          <img class="btn-icon" src="assets/icons/icon.png" alt="macOS" />
+          <span class="label"><span class="platform">macOS</span><span class="note">install-macos.command</span></span>
+        </a>
+        <a class="btn" href="installers/linux/install-linux.sh" onclick="launch('linux')">
+          <img class="btn-icon" src="assets/icons/icon.png" alt="Linux" />
+          <span class="label"><span class="platform">Linux</span><span class="note">install-linux.sh</span></span>
+        </a>
+      </div>
+
+      <div class="footer">
+        APIDACS v1.0.0 &middot; Code Integrity &amp; Finding Lifecycle Console<br>
+        <a href="INSTALLERS.md">Installer guide</a> &middot;
+        <a href="USER_MANUAL.md">User manual</a>
+      </div>
+    </div>
+
+    <script>
+      function launch(platform) {
+        // The href handles the actual file open; this log is for debugging if needed.
+        console.log('Launching APIDACS installer for', platform);
+      }
+    </script>
+  </body>
+</html>
